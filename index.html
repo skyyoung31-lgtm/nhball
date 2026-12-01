@@ -38,6 +38,8 @@ h2{font-size:28px;margin:4px 0 10px;font-weight:400}
 .seat .sub{font-size:15px;color:#6b7a90;margin-left:auto;display:flex;gap:6px;align-items:center}
 .seat.me{border-color:#3d7cf0;background:#eaf2ff}
 .chip.dis{opacity:.55}
+.waitDots::after{content:'';animation:wdots 1.5s steps(4) infinite}
+@keyframes wdots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
 /* HUD */
 #hud{position:fixed;inset:0;display:none;z-index:5;pointer-events:none}
 #hud.on{display:block}
@@ -188,7 +190,8 @@ body.inGame #muteBtn{top:60px;left:auto;right:12px;padding:6px 10px;font-size:15
 <!-- MULTIPLAYER: waiting room -->
 <div class="screen" id="sRoom">
   <h2 style="margin-bottom:4px">방 번호 <span id="roomCode" style="font-size:40px;letter-spacing:6px;color:#e8451a;background:#fff;border-radius:14px;padding:0 14px">0000</span></h2>
-  <div style="font-size:16px;color:#5a6b88;margin-bottom:6px">친구들에게 방 번호를 알려 주세요</div>
+  <div id="roomWait" style="font-size:19px;color:#23324f;margin-bottom:8px;text-align:center;line-height:1.45;background:rgba(255,255,255,.75);border-radius:14px;padding:6px 16px"></div>
+  <div id="roomTip" style="font-size:15px;color:#5a6b88;background:#fff8dc;border-radius:12px;padding:4px 14px;margin-bottom:8px;line-height:1.5;text-align:center;max-width:780px"></div>
   <div class="card opt" style="max-width:780px;width:100%;max-height:64vh;overflow:auto">
     <h3>함께하는 친구 <span id="roomCnt" style="font-size:16px;color:#6b7a90"></span></h3><div id="roomSeats"></div>
     <h3>경기 방식 <span id="roomWho" style="font-size:15px;color:#6b7a90"></span></h3><div class="row" id="roomMode" style="justify-content:flex-start"></div>
@@ -3902,7 +3905,7 @@ $('mpCreate').onclick = async () => {
     for (let k = 0; k < 8 && !code; k++) { const c = String(1000 + Math.floor(Math.random() * 9000)); const ex = await withTimeout(db.get('rooms/' + c + '/host'), 8000); if (!ex) code = c; }
     if (!code) throw new Error('busy');
     NET.seat = randId(); NET.room = code; NET.host = true; NET.guest = false; NET.on = true;
-    await db.set(RP(), { host: NET.seat, ts: Date.now(), opts: { mode: 'vs', time: 3, hearts: 3, arena: 'gym', diff: 'normal', boss: 'boss' }, seats: { [NET.seat]: mySeatInfo(0) } });
+    await db.set(RP(), { host: NET.seat, ts: Date.now(), opts: { mode: 'vs', time: 3, hearts: 3, arena: 'gym', diff: 'normal', boss: 'boss', bots: 1 }, seats: { [NET.seat]: mySeatInfo(0) } });
     db.onDisc(RP());
     enterRoom();
   } catch (e) { $('mpMsg').textContent = netErrMsg(e); NET.on = false; NET.room = null; NET.host = false; }
@@ -3931,8 +3934,13 @@ function enterRoom() {
   NET.subs.push(db.onValue(RP('seats'), v => { NET.seats = v || {}; seatsChanged(); renderRoom(); }));
   NET.subs.push(db.onValue(RP('opts'), v => { NET.opts = v; if (NET.host && v && NET.seats[NET.seat]) fixTeams(); renderRoom(); }));
   NET.subs.push(db.onValue(RP('host'), v => { NET.hostSeat = v; if (!v && NET.room) roomClosed(); }));
-  if (NET.host) NET.subs.push(db.onAdded(RP('act'), (k, a) => { db.remove(RP('act/' + k)); hostAction(a); }));
-  else NET.subs.push(db.onValue(RP('game'), g => guestGame(g)));
+  if (NET.host) {
+    NET.subs.push(db.onAdded(RP('act'), (k, a) => { db.remove(RP('act/' + k)); hostAction(a); }));
+    NET.subs.push(db.onAdded(RP('rtc'), seat => hostPeer(seat)));
+  } else {
+    NET.subs.push(db.onValue(RP('game'), g => guestGame(g)));
+    db.onDisc(RP('rtc/' + NET.seat)); guestRTC();
+  }
   showRoom();
 }
 function showRoom() {
@@ -3962,11 +3970,12 @@ function renderRoom() {
     const d = document.createElement('div'); d.className = 'seat' + (s.id === NET.seat ? ' me' : '');
     const tix = o.mode === 'boss' ? `<span>${TIX}${s.admin ? '무제한' : (s.tix || 0) + '장'}</span>` : '';
     d.innerHTML = `<span class="tm" style="background:${tc(s.team)}"></span><span>${s.id === NET.hostSeat ? '👑 ' : ''}${escapeHtml(s.name)}${s.id === NET.seat ? ' (나)' : ''}</span><span class="sub">${o.mode === 'vs' ? (s.team === 0 ? '파랑 팀' : '빨강 팀') : '파랑 팀'} ${tix}</span>`;
-    if (s.id === NET.seat && o.mode === 'vs') {
-      const sw = document.createElement('button'); sw.className = 'chip'; sw.style.cssText = 'font-size:15px;padding:4px 10px;margin:0 0 0 6px'; sw.textContent = s.team === 0 ? '빨강 팀으로' : '파랑 팀으로';
-      sw.onclick = () => { const to = 1 - s.team; if (seats.filter(x => x.team === to).length >= 4) { smallToastL('그 팀은 꽉 찼어요 (최대 4명)'); return; } NET.db.update(RP('seats/' + NET.seat), { team: to }); };
+    if (o.mode === 'vs' && (s.id === NET.seat || host)) {
+      const sw = document.createElement('button'); sw.className = 'chip'; sw.style.cssText = 'font-size:15px;padding:4px 10px;margin:0 0 0 6px'; sw.textContent = s.team === 0 ? '빨강 팀으로 →' : '← 파랑 팀으로';
+      sw.onclick = () => { const to = 1 - s.team; if (seats.filter(x => x.team === to).length >= 4) { smallToastL('그 팀은 꽉 찼어요 (최대 4명)'); return; } NET.db.update(RP('seats/' + s.id), { team: to }); };
       d.querySelector('.sub').appendChild(sw);
     }
+    if (s.id !== NET.seat && NET.host) { const pr = NET.peers[s.id], fast = pr && dcOpen(pr.u); d.querySelector('.sub').insertAdjacentHTML('afterbegin', `<span title="연결 상태" style="font-size:13px;color:${fast ? '#2fbf71' : '#e29400'}">${fast ? '● 빠른 연결' : '● 인터넷 연결'}</span>`); }
     $('roomSeats').appendChild(d);
   });
   const chips = (row, list, cur, key, extra) => {
@@ -3981,23 +3990,39 @@ function renderRoom() {
   chips($('roomMode'), Object.entries(MODES), o.mode, 'mode');
   const box = $('roomOpts'); box.innerHTML = '';
   const addRow = (title, list, cur, key, extra) => { const h = document.createElement('h3'); h.textContent = title; const r = document.createElement('div'); r.className = 'row'; r.style.justifyContent = 'flex-start'; box.appendChild(h); box.appendChild(r); chips(r, list, cur, key, extra); };
+  const botsOn = o.bots !== 0;
+  if (o.mode === 'vs') addRow('컴퓨터 선수', [[1, '빈자리를 컴퓨터가 채워요'], [0, '컴퓨터 빼기 (사람끼리만)']], botsOn ? 1 : 0, 'bots');
+  else addRow('우리 팀 컴퓨터', [[1, '빈자리를 컴퓨터가 채워요'], [0, '컴퓨터 빼기 (친구끼리만)']], botsOn ? 1 : 0, 'bots');
   if (o.mode === 'boss') {
     addRow('보스 선택 (모두 하트 3개 · 10분 · 1명당 티켓 1장)', Object.keys(BOSSES).map(k => [k, BOSSES[k].label, host && !bossUnlocked(k) ? BOSSES[BOSSES[k].need].name + '를 먼저 이겨야 열려요' : null]), o.boss, 'boss', 'hell');
   } else {
     addRow('경기 시간', [[3, '3분'], [5, '5분'], [7, '7분'], [10, '10분']], o.time, 'time');
     addRow('하트 개수', [[1, '1개'], [2, '2개'], [3, '3개']], o.hearts, 'hearts');
     addRow('경기장', Object.entries(ARENAS).filter(([k]) => k !== 'halloween'), o.arena, 'arena');
-    addRow(o.mode === 'vs' ? '빈자리 컴퓨터 실력' : '상대 컴퓨터 난이도', [['easy', '쉬움'], ['normal', '보통'], ['hard', '어려움'], ['hell', '지옥 🔥']], o.diff, 'diff');
+    if (o.mode !== 'vs' || botsOn) addRow(o.mode === 'vs' ? '빈자리 컴퓨터 실력' : '상대 컴퓨터 난이도', [['easy', '쉬움'], ['normal', '보통'], ['hard', '어려움'], ['hell', '지옥 🔥']], o.diff, 'diff');
   }
-  $('roomNote').textContent = roomProblem() || (NET.watching ? '지금 경기 중이에요. 다음 경기부터 함께해요' : '');
-  if (host && !roomProblem()) $('roomNote').innerHTML = '<span style="color:#5a6b88">방장 기기가 경기를 진행해요. 경기 중에는 방장 화면을 끄거나 다른 앱으로 넘어가지 마세요</span>';
+  const pb = roomProblem(), dots = '<span class="waitDots"></span>';
+  let wait = '';
+  if (host && seats.length === 1) wait = `친구들이 들어올 때까지 기다려 주세요${dots}<br><span style="font-size:16px">방 번호 <b>${NET.room}</b>을 알려 주면 친구들이 들어올 수 있어요</span>`;
+  else if (host) wait = `친구들이 다 들어오면 <b>시작!</b>을 눌러요<br><span style="font-size:15px">방장 기기가 경기를 진행해요. 경기 중에는 방장 화면을 끄거나 다른 앱으로 넘어가지 마세요</span>`;
+  else if (NET.watching) wait = `지금 경기 중이에요. 다음 경기부터 함께해요${dots}`;
+  else wait = `방장이 시작할 때까지 기다려 주세요${dots}`;
+  $('roomWait').innerHTML = wait;
+  $('roomNote').textContent = pb;
+  // short tips against lag + my connection
+  const myFast = host ? null : (dcOpen(NET.dcU) && dcOpen(NET.dcR));
+  $('roomTip').innerHTML = '💡 <b>렉 줄이기</b>: 모두 같은 와이파이 · 빠른 기기가 방장 · 방장은 화면 켜 두기 · 다른 앱 닫기'
+    + (host ? '' : `<br>내 연결: ${myFast ? '<b style="color:#2fbf71">🟢 빠른 연결</b>' : '<b style="color:#e29400">🟠 인터넷 연결</b> (방장과 같은 와이파이인지 확인해요)'}`);
   $('roomStart').style.display = host ? '' : 'none';
-  if (!host && !NET.watching) $('roomNote').innerHTML = `<span style="color:#5a6b88">방장이 시작하면 바로 경기가 시작돼요</span>` + (roomProblem() ? '<br>' + roomProblem() : '');
 }
 function escapeHtml(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function roomProblem() {
   const o = NET.opts || {}, seats = seatList();
-  if (o.mode === 'vs') { if (seats.filter(s => s.team === 0).length > 4 || seats.filter(s => s.team === 1).length > 4) return '한 팀은 4명까지예요. 팀을 나눠 주세요'; }
+  if (o.mode === 'vs') {
+    const n0 = seats.filter(s => s.team === 0).length, n1 = seats.length - n0;
+    if (n0 > 4 || n1 > 4) return '한 팀은 4명까지예요. 팀을 나눠 주세요';
+    if (o.bots === 0 && (!n0 || !n1)) return seats.length < 2 ? '컴퓨터를 빼면 친구가 2명 이상 있어야 해요' : '컴퓨터를 빼면 두 팀에 모두 사람이 있어야 해요. 팀을 나눠 주세요';
+  }
   else if (seats.length > 4) return (o.mode === 'boss' ? '보스전' : '협동') + '은 4명까지 할 수 있어요';
   if (o.mode === 'boss') { const no = seats.filter(s => !s.admin && !(s.tix > 0)); if (no.length) return no.map(s => s.name).join(', ') + ' 티켓이 없어요 (상점에서 살 수 있어요)'; }
   return '';
@@ -4011,6 +4036,9 @@ function leaveRoom() {
     if (NET.host) { db.remove(RP()); db.cancelDisc(RP()); }
     else { db.remove(RP('seats/' + NET.seat)); db.remove(RP('in/' + NET.seat)); db.cancelDisc(RP('seats/' + NET.seat)); db.cancelDisc(RP('in/' + NET.seat)); }
   }
+  try { if (NET.pc) NET.pc.close(); } catch (e) {} NET.pc = NET.dcU = NET.dcR = null;
+  Object.values(NET.peers).forEach(P => { try { P.pc && P.pc.close(); } catch (e) {} }); NET.peers = {};
+  if (db && NET.room && !NET.host) { db.remove(RP('rtc/' + NET.seat)); db.cancelDisc(RP('rtc/' + NET.seat)); }
   if (NET.optBackup) OPT = NET.optBackup;
   Object.assign(NET, { on: false, host: false, guest: false, inGame: false, room: null, seats: {}, opts: null, hostSeat: null, watching: false, snapB: null });
 }
@@ -4022,7 +4050,9 @@ function roomClosed() {
 }
 // host: a friend left during a match -> a computer player takes over
 function seatsChanged() {
-  if (!NET.host || !NET.inGame || !G) return;
+  if (!NET.host) return;
+  Object.keys(NET.peers).forEach(id => { if (!NET.seats[id]) { try { NET.peers[id].pc && NET.peers[id].pc.close(); } catch (e) {} delete NET.peers[id]; NET.db.remove(RP('rtc/' + id)); } });
+  if (!NET.inGame || !G) return;
   G.players.forEach(p => {
     if (p.remote && !NET.seats[p.seat]) {
       p.human = false; p.remote = false; p.seat = null; p.lvl = NET.opts && NET.opts.mode === 'vs' ? OPT.diff : 'normal'; p.D = Object.assign({}, DIFF[p.lvl] || DIFF.normal);
@@ -4044,12 +4074,14 @@ function hostStartGame() {
   if (o.mode === 'boss' && !SAVE.admin) { SAVE.tickets--; persist(); }
   const used = new Set(seats.map(s => s.name)), names = NAMES.filter(n => !used.has(n)).sort(() => Math.random() - .5);
   const ALLY = { easy: 'easy', normal: 'easy', hard: 'normal', hell: 'hard' };
-  const roster = []; let ni = 0;
+  const roster = []; let ni = 0; const bots = o.bots !== 0;
   for (let team = 0; team < 2; team++) {
-    if (team === 1 && o.mode === 'boss') { roster.push({ i: 4, team: 1, boss: o.boss }); break; }
+    if (team === 1 && o.mode === 'boss') { roster.push({ i: roster.length, team: 1, boss: o.boss }); break; }
     const hs = seats.filter(s => (o.mode === 'vs' ? s.team : 0) === team);
-    for (let k = 0; k < 4; k++) {
-      const i = team * 4 + k, s = hs[k];
+    // co-op: the other team is always computers
+    const n = bots || (o.mode !== 'vs' && team === 1) ? 4 : hs.length;
+    for (let k = 0; k < n; k++) {
+      const i = roster.length, s = hs[k];
       if (s) roster.push({ i, team, human: 1, seat: s.id, name: s.name, look: s.look || DEFAULT_LOOK });
       else {
         const ally = o.mode !== 'vs' && team === 0;
@@ -4060,7 +4092,7 @@ function hostStartGame() {
   }
   const startTeam = Math.random() < .5 ? 0 : 1, cand = roster.filter(r => r.team === startTeam);
   const game = { gid: Date.now().toString(36) + randId().slice(0, 3), roster, holder: pick(cand).i, opts: o };
-  NET.evKeys = []; NET.sendT = 0; NET.host = true; NET.guest = false;
+  NET.evKeys = []; NET.sendT = 0; NET.host = true; NET.guest = false; NET.evSeq = 0; NET.snapQ = 0; NET.snapPending = false;
   db.remove(RP('ev')); db.remove(RP('snap')); db.remove(RP('act'));
   db.set(RP('game'), game);
   startMatch(game);
@@ -4075,13 +4107,72 @@ function guestGame(g) {
   NET.watching = false;
   matchOpts(g.opts);
   if (g.opts.mode === 'boss' && !SAVE.admin) { SAVE.tickets = Math.max(0, (SAVE.tickets || 0) - 1); persist(); }
-  NET.guest = true; NET.snapB = null; NET.gap = .085; NET.since = 0; NET.sendT = 0; NET.prevHolder = null; NET.sentThrow = false; NET.pud = new Map(); NET.seenEv = new Set();
+  NET.guest = true; NET.snapB = null; NET.since = 0; NET.sendT = 0; NET.prevHolder = null; NET.sentThrow = false; NET.pud = new Map(); NET.seenEv = new Set();
+  NET.buf = []; NET.off = null; NET.jit = .03; NET.ivl = .06; NET.lastQ = -1; NET.lastHt = null; NET.inPending = false;
   (NET.gsubs || []).forEach(u => u()); NET.gsubs = [];
   startMatch(g);
   NET.inGame = true; G.countdown = 99;   // wait for the host's clock
   const db = NET.db;
-  NET.gsubs.push(db.onValue(RP('snap'), S => { if (S && S.g === G.gid) applySnap(S); }));
-  NET.gsubs.push(db.onAdded(RP('ev'), (k, batch) => { if (!batch || batch.g !== G.gid || NET.seenEv.has(k)) return; NET.seenEv.add(k); (batch.e || []).forEach(guestEvent); }));
+  NET.gsubs.push(db.onValue(RP('snap'), S => onSnap(S)));
+  NET.gsubs.push(db.onAdded(RP('ev'), (k, batch) => onEvBatch(batch)));
+}
+
+function onSnap(S) { if (!S || !G || !NET.guest || S.g !== G.gid || S.q <= NET.lastQ) return; NET.lastQ = S.q; applySnap(S); }
+function onEvBatch(b) { if (!b || !G || b.g !== G.gid || NET.seenEv.has(b.n)) return; NET.seenEv.add(b.n); (b.e || []).forEach(guestEvent); }
+
+/* ================= MULTIPLAYER: DIRECT CONNECTION =================
+   Friends on the same Wi-Fi connect device to device (much faster).
+   If that doesn't work (some school networks block it), everything goes through the internet database as before. */
+const RTC_CFG = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+NET.peers = {};
+const dcOpen = c => !!c && c.readyState === 'open';
+function rtcWire(pc, base, mine, theirs) {
+  pc.onicecandidate = e => { if (e.candidate && NET.room) NET.db.push(RP(base + '/' + mine), JSON.stringify(e.candidate.toJSON ? e.candidate.toJSON() : e.candidate)); };
+  const q = []; let ready = false;
+  NET.subs.push(NET.db.onAdded(RP(base + '/' + theirs), (k, v) => { try { const c = new RTCIceCandidate(JSON.parse(v)); if (ready) pc.addIceCandidate(c).catch(() => {}); else q.push(c); } catch (e) {} }));
+  return () => { ready = true; q.splice(0).forEach(c => pc.addIceCandidate(c).catch(() => {})); };
+}
+async function guestRTC() {
+  if (typeof RTCPeerConnection === 'undefined') return;
+  try {
+    const pc = new RTCPeerConnection(RTC_CFG), base = 'rtc/' + NET.seat; NET.pc = pc;
+    NET.dcU = pc.createDataChannel('u', { ordered: false, maxRetransmits: 0 }); NET.dcR = pc.createDataChannel('r');
+    [NET.dcU, NET.dcR].forEach(c => { c.onmessage = e => guestMsg(e.data); c.onopen = c.onclose = () => renderRoom(); });
+    const go = rtcWire(pc, base, 'g', 'h');
+    await pc.setLocalDescription(await pc.createOffer());
+    NET.db.set(RP(base + '/o'), JSON.stringify(pc.localDescription));
+    NET.subs.push(NET.db.onValue(RP(base + '/a'), async v => { if (!v || pc.remoteDescription) return; try { await pc.setRemoteDescription(JSON.parse(v)); go(); } catch (e) {} }));
+  } catch (e) {}
+}
+function hostPeer(seat) {
+  if (NET.peers[seat] || typeof RTCPeerConnection === 'undefined') return;
+  const P = NET.peers[seat] = { pc: null }, base = 'rtc/' + seat;
+  NET.subs.push(NET.db.onValue(RP(base + '/o'), async v => {
+    if (!v || P.pc) return;
+    try {
+      const pc = P.pc = new RTCPeerConnection(RTC_CFG);
+      pc.ondatachannel = e => { const c = e.channel; P[c.label] = c; c.onmessage = m => hostMsg(seat, m.data); c.onopen = () => renderRoom(); };
+      const go = rtcWire(pc, base, 'h', 'g');
+      await pc.setRemoteDescription(JSON.parse(v)); go();
+      await pc.setLocalDescription(await pc.createAnswer());
+      NET.db.set(RP(base + '/a'), JSON.stringify(pc.localDescription));
+    } catch (e) {}
+  }));
+}
+function hostMsg(seat, data) {
+  let m; try { m = JSON.parse(data); } catch (e) { return; }
+  if (m.k === 'in') { if (G && NET.inGame) { const p = G.players.find(q => q.remote && q.seat === seat); if (p) p.net = m.v; } }
+  else if (m.k === 'act') hostAction(Object.assign({}, m.v, { s: seat }));
+}
+function guestMsg(data) {
+  let m; try { m = JSON.parse(data); } catch (e) { return; }
+  if (m.k === 'snap') onSnap(m.S); else if (m.k === 'ev') onEvBatch(m.b);
+}
+// host: send to every friend; returns true if someone still needs the internet database
+function sendPeers(str, ch) {
+  let needFB = false;
+  G.players.forEach(p => { if (!p.remote) return; const P = NET.peers[p.seat], c = P && P[ch]; if (dcOpen(c) && c.bufferedAmount < 256000) c.send(str); else needFB = true; });
+  return needFB;
 }
 
 /* ================= MULTIPLAYER: HOST SENDS ================= */
@@ -4090,7 +4181,7 @@ const r2 = v => Math.round(v * 100) / 100, r1 = v => Math.round(v * 10) / 10;
 function buildSnap() {
   const b = G.ball;
   return {
-    g: G.gid, t: r2(G.t), tl: r1(G.timeLeft), cd: r2(G.countdown), it: r2(Math.max(0, G.intro || 0)),
+    g: G.gid, q: ++NET.snapQ, ht: +(performance.now() / 1000).toFixed(3), t: r2(G.t), tl: r1(G.timeLeft), cd: r2(G.countdown), it: r2(Math.max(0, G.intro || 0)),
     p: G.players.map(p => [r2(p.pos.x), r2(p.pos.z), r2(p.face), r1(p.vel.x), r1(p.vel.z), p.hearts, p.maxH, p.out ? 1 : 0,
       r2(Math.max(0, p.invuln)), r2(Math.max(0, p.throwT)), r2(Math.max(0, p.catchT)), r2(Math.max(0, p.rollT)), r1(Math.max(0, p.boost || 0)), p.shield > 0 ? 1 : 0,
       r1(p.poisonT || 0), (p.poisonQ || []).length, p.tp, r2((p.slow || 1) * (p.speedMul || 1)), p.moonBuff ? 1 : 0, p.stain ? 1 : 0]),
@@ -4105,15 +4196,22 @@ function flushFx() {
 }
 function netHostTick(dt) {
   NET.sendT -= dt; if (NET.sendT > 0) return;
-  NET.sendT = 1 / 12;
-  const db = NET.db;
-  db.set(RP('snap'), buildSnap());
+  NET.sendT = 1 / 20;
+  const db = NET.db, S = buildSnap();
+  const needFB = sendPeers(JSON.stringify({ k: 'snap', S }), 'u');
+  // the internet path: send the next update only after the last one arrived, so delays don't pile up
+  if (needFB && !NET.snapPending) { NET.snapPending = true; const done = () => { NET.snapPending = false; }; Promise.resolve(db.set(RP('snap'), S)).then(done, done); }
   flushFx();
-  if (NET.q.length) {
-    const k = db.push(RP('ev'), { g: G.gid, e: NET.q.map(cleanEv) }); NET.q = [];
-    NET.evKeys.push([k, performance.now()]);
-    while (NET.evKeys.length && performance.now() - NET.evKeys[0][1] > 8000) db.remove(RP('ev/' + NET.evKeys.shift()[0]));
-  }
+  if (NET.q.length) sendEvBatch(NET.q.map(cleanEv), false);
+  NET.q = [];
+}
+function sendEvBatch(e, always) {
+  const db = NET.db, batch = { g: G.gid, n: ++NET.evSeq, e };
+  const needFB = sendPeers(JSON.stringify({ k: 'ev', b: batch }), 'r');
+  if (!needFB && !always) return;
+  const k = db.push(RP('ev'), batch);
+  NET.evKeys.push([k, performance.now()]);
+  while (NET.evKeys.length && performance.now() - NET.evKeys[0][1] > 8000) db.remove(RP('ev/' + NET.evKeys.shift()[0]));
 }
 // the online database can't keep empty values, so they become a marker
 function cleanEv(e) { return JSON.parse(JSON.stringify(e, (k, v) => v === undefined || v === null ? { N: 1 } : v)); }
@@ -4121,14 +4219,14 @@ function netSendEnd(winAbs, byTime) {
   flushFx();
   const sts = G.players.map(p => [p.st.hits, p.st.catches, p.st.passes, p.st.outHits, p.st.outCatches, p.hearts, p.out ? 1 : 0]);
   NET.q.push(['end', winAbs, byTime ? 1 : 0, sts]);
-  NET.db.set(RP('snap'), buildSnap());
-  NET.db.push(RP('ev'), { g: G.gid, e: NET.q.map(cleanEv) }); NET.q = [];
+  const S = buildSnap(); sendPeers(JSON.stringify({ k: 'snap', S }), 'u'); NET.db.set(RP('snap'), S);
+  sendEvBatch(NET.q.map(cleanEv), true); NET.q = [];
   NET.db.remove(RP('game'));
   (NET.gsubs || []).forEach(u => u()); NET.gsubs = [];
 }
 function netQuitMatch() {
   if (NET.host) {
-    NET.db.push(RP('ev'), { g: G.gid, e: [['quit']] }); NET.db.remove(RP('game'));
+    sendEvBatch([['quit']], true); NET.db.remove(RP('game'));
     (NET.gsubs || []).forEach(u => u()); NET.gsubs = [];
     endMatch(null, true);
   } else { endMatch(null, true); leaveRoom(); showHome(); }
@@ -4146,11 +4244,11 @@ function hostAction(a) {
 /* ================= MULTIPLAYER: FRIEND'S DEVICE ================= */
 function guestAction(kind, c) {
   if (!G || !NET.guest || G.over) return;
-  const me = G.me, b = G.ball, db = NET.db, push = o => db.push(RP('act'), Object.assign({ s: NET.seat }, o));
+  const me = G.me, b = G.ball, db = NET.db, push = o => { if (dcOpen(NET.dcR)) NET.dcR.send(JSON.stringify({ k: 'act', v: o })); else db.push(RP('act'), Object.assign({ s: NET.seat }, o)); };
   const holding = b.mode === 'held' && b.holder === me;
   if (kind === 'main') {
     if (G.countdown > 0 || G.intro > 0) return;
-    if (holding) { if (NET.sentThrow) return; NET.sentThrow = true; const tg = aimTarget(me); push({ a: 'main', pw: r2(powerVal(me)), tg: tg ? tg.i : -1 }); return; }
+    if (holding) { if (NET.sentThrow) return; NET.sentThrow = true; me.throwT = .3; const tg = aimTarget(me); push({ a: 'main', pw: r2(powerVal(me)), tg: tg ? tg.i : -1 }); return; }
     if (me.out || me.catchCD > 0) return;
     me.catchCD = 1; me.catchT = .3; push({ a: 'main' });
   } else if (kind === 'roll') {
@@ -4162,9 +4260,14 @@ function guestAction(kind, c) {
   else if (kind === 'skip') push({ a: 'skip' });
 }
 function applySnap(S) {
-  const now = performance.now();
-  if (NET.lastSnapAt) NET.gap = clamp(NET.gap * .8 + (now - NET.lastSnapAt) / 1000 * .2, .05, .35);
-  NET.lastSnapAt = now; NET.since = 0; NET.snapB = S;
+  const now = performance.now() / 1000, o = S.ht - now;
+  // clock: the fastest-arriving update tells us how far the host's clock is ahead of ours
+  if (NET.off == null || o > NET.off) NET.off = o;
+  NET.jit = NET.jit * .9 + Math.min(.5, NET.off - o) * .1;
+  if (NET.lastHt != null && S.ht > NET.lastHt) NET.ivl = NET.ivl * .9 + Math.min(.3, S.ht - NET.lastHt) * .1;
+  NET.lastHt = S.ht; NET.since = 0; NET.snapB = S;
+  NET.buf.push({ ht: S.ht, p: (S.p || []).map(a => [a[0], a[1], a[2], a[16]]), b: S.b ? [S.b[1], S.b[2], S.b[3]] : null });
+  while (NET.buf.length > 2 && NET.buf[1].ht < S.ht - 1.5) NET.buf.shift();
   const me = G.me;
   (S.p || []).forEach((a, k) => {
     const p = G.players[k]; if (!p) return;
@@ -4179,13 +4282,11 @@ function applySnap(S) {
       return;
     }
     if (a[11] > p.rollT) p.rollT = a[11];
-    p.na = p.pos.clone(); p.nb = V(a[0], 0, a[1]); p.fa = p.face; p.fb = a[2]; p.vel.set(a[3], 0, a[4]);
-    if (p.out !== wasOut || a[16] !== p.tp) { p.tp = a[16]; p.na.copy(p.nb); p.pos.copy(p.nb); }
+    p.vel.set(a[3], 0, a[4]);
   });
   const B = S.b, b = G.ball;
   if (B) {
     b.mode = BMODE[B[0]]; b.holder = B[4] >= 0 ? G.players[B[4]] : null; b.team = B[10]; b.live = !!B[11];
-    b.na = b.pos.clone(); b.nb = V(B[1], B[2], B[3]);
     if (b.holder) b.holder.holdT = B[7];
     const kind = BKIND[B[5]], poison = !!B[6];
     if (kind !== b.kind || poison !== b.poison) {
@@ -4233,7 +4334,15 @@ function introCam(dt) {
 function guestTick(dt) {
   const S = NET.snapB, me = G.me, b = G.ball;
   NET.since += dt;
-  const a = Math.min(1, NET.since / (NET.gap || .085));
+  if (NET.off != null) NET.off -= dt * .01;   // let the clock estimate slowly follow a changing connection
+  const renderT = performance.now() / 1000 + (NET.off || 0) - (NET.ivl + Math.min(.25, NET.jit * 2.5) + .02);
+  const buf = NET.buf; let A = null, Bs = null, k = 0;
+  if (buf.length) {
+    while (k < buf.length - 1 && buf[k + 1].ht <= renderT) k++;
+    A = buf[k]; Bs = buf[k + 1] || null;
+    if (k > 0) buf.splice(0, k - 1);
+  }
+  const f = A && Bs ? clamp((renderT - A.ht) / Math.max(.001, Bs.ht - A.ht), 0, 1) : 0;
   if (S) {
     G.t = S.t + NET.since; G.timeLeft = S.tl - NET.since; G.countdown = S.cd > 0 ? S.cd - NET.since : 0; G.intro = S.it > 0 ? Math.max(.001, S.it - NET.since) : 0;
   }
@@ -4253,10 +4362,16 @@ function guestTick(dt) {
   me.rollCD -= dt; me.catchCD -= dt;
   // send my position about 15 times a second
   NET.sendT -= dt;
-  if (NET.sendT <= 0 && S) { NET.sendT = 1 / 15; NET.db.set(RP('in/' + NET.seat), [r2(me.pos.x), r2(me.pos.z), r2(me.face), r1(me.vel.x), r1(me.vel.z), me.tp]); }
+  if (NET.sendT <= 0 && S) {
+    NET.sendT = 1 / 20; const v = [r2(me.pos.x), r2(me.pos.z), r2(me.face), r1(me.vel.x), r1(me.vel.z), me.tp];
+    if (dcOpen(NET.dcU)) NET.dcU.send(JSON.stringify({ k: 'in', v }));
+    else if (!NET.inPending) { NET.inPending = true; const done = () => { NET.inPending = false; }; Promise.resolve(NET.db.set(RP('in/' + NET.seat), v)).then(done, done); }
+  }
   for (const p of G.players) {
     if (p !== me) {
-      if (p.na && p.nb) { p.pos.lerpVectors(p.na, p.nb, a); let df = p.fb - p.fa; while (df > PI) df -= 2 * PI; while (df < -PI) df += 2 * PI; p.face = p.fa + df * a; }
+      const pa = A && A.p[p.i], pb = Bs && Bs.p[p.i];
+      if (pa && pb && pa[3] === pb[3]) { p.pos.set(pa[0] + (pb[0] - pa[0]) * f, 0, pa[1] + (pb[1] - pa[1]) * f); let df = pb[2] - pa[2]; while (df > PI) df -= 2 * PI; while (df < -PI) df += 2 * PI; p.face = pa[2] + df * f; }
+      else if (pb || pa) { const q = pb && f > .5 ? pb : (pa || pb); p.pos.set(q[0], 0, q[1]); p.face = q[2]; }
       if (p.rollT > 0) p.rollT -= dt;
       p.moving = p.vel.length() > .3 || p.rollT > 0;
     }
@@ -4265,8 +4380,9 @@ function guestTick(dt) {
     ambientP(p, dt); animChar(p, dt);
   }
   nightTick(dt); pumpkinFlights(dt);
-  if (b.mode === 'held' && b.holder) b.pos.copy(handPos(b.holder));
-  else if (b.na && b.nb) b.pos.lerpVectors(b.na, b.nb, a);
+  if (b.mode === 'held' && b.holder === me) b.pos.copy(handPos(me));
+  else if (A && A.b && Bs && Bs.b) b.pos.set(A.b[0] + (Bs.b[0] - A.b[0]) * f, A.b[1] + (Bs.b[1] - A.b[1]) * f, A.b[2] + (Bs.b[2] - A.b[2]) * f);
+  else if (A && A.b) b.pos.set(A.b[0], A.b[1], A.b[2]);
   if (b.mode === 'throw' || b.mode === 'pass') ballTrail();
   ballVisual(dt);
   if (arenaGroup && arenaGroup.userData.anim) arenaGroup.userData.anim(G.t, dt);
