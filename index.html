@@ -159,7 +159,7 @@ body.inGame #muteBtn{top:60px;left:auto;right:12px;padding:6px 10px;font-size:15
     <h3 style="margin:4px 0">🏐 어떤 게임이에요?</h3>
     <p style="margin:4px 0 12px">4명씩 두 팀으로 나눠 공을 던져 상대를 맞히는 피구 게임이에요. 상대 팀을 모두 아웃시키거나, 시간이 끝났을 때 남은 하트가 더 많은 팀이 이겨요.</p>
     <h3 style="margin:4px 0">🎮 조작법</h3>
-    <ul style="margin:4px 0 12px;padding-left:22px"><li><b>⌨️ 키보드</b>: 이동은 <b>화살표</b>, 던지기·잡기는 <b>A</b>, 구르기는 <b>S</b>, 패스는 <b>D</b></li><li><b>이동</b>: 왼쪽 아래 조이스틱</li><li><b>던지기</b>: 버튼을 누르고 있으면 파워 게이지가 차요. 노란 칸에서 손을 떼면 불꽃이 활활 타는 <b>불꽃 슛</b>, 보라 칸이면 아주 빠르고 잡기 힘든 <b>블랙홀 슛</b>!</li><li><b>패스</b>: 우리 편에게 공을 넘겨요</li><li><b>잡기</b>: 공이 나에게 오는 순간 누르면 잡아요 (타이밍이 중요해요)</li><li><b>구르기</b>: 공이 몸에 닿기 직전(0.15초 안)에 딱 맞춰 구르면 <b>블랙홀 슛까지</b> 피할 수 있어요. 너무 일찍 구르면 맞아요!</li></ul>
+    <ul style="margin:4px 0 12px;padding-left:22px"><li><b>⌨️ 키보드</b>: 이동은 <b>화살표</b>, 던지기·잡기는 <b>A</b>, 구르기는 <b>S</b>, 패스는 <b>D</b></li><li><b>이동</b>: 왼쪽 아래 조이스틱</li><li><b>던지기</b>: 버튼을 누르고 있으면 파워 게이지가 차요. 노란 칸에서 손을 떼면 불꽃이 활활 타는 <b>불꽃 슛</b>, 보라 칸이면 아주 빠르고 잡기 힘든 <b>블랙홀 슛</b>!</li><li><b>패스</b>: 우리 편에게 공을 넘겨요</li><li><b>잡기</b>: 공이 나에게 오는 순간 누르면 잡아요 (타이밍이 중요해요)</li><li><b>구르기</b>: 공이 몸에 닿기 직전(0.1초 안)에 딱 맞춰 구르면 <b>블랙홀 슛까지</b> 피할 수 있어요. 너무 일찍 구르면 공이 따라와서 맞아요!</li></ul>
     <h3 style="margin:4px 0">📏 규칙</h3>
     <ul style="margin:4px 0 12px;padding-left:22px"><li>공은 <b>5초</b> 안에 던져야 해요. 시간이 지나면 상대 공이 돼요.</li><li>공에 맞으면 하트가 1개 줄고, 하트가 0이 되면 <b>수비수</b>가 돼서 상대 코트 바깥에서 공을 던질 수 있어요.</li><li>코트에 떨어진 공은 그 코트 팀의 공이 돼요.</li></ul>
     <h3 style="margin:4px 0">⭐ 포인트와 상점</h3>
@@ -2325,6 +2325,14 @@ function emitEntrance(fx, kind, pos) {
 const canvas = $('game');
 const renderer = new T.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+// if the game runs slowly on this device, draw with fewer pixels and fewer sparkles
+const QUAL = { lvl: 0, ratios: [1.6, 1.25, 1, .8], acc: 0, n: 0, slow: 0 };
+function qualityTick(dt) {
+  QUAL.acc += dt; QUAL.n++;
+  if (QUAL.acc < 2) return;
+  const fps = QUAL.n / QUAL.acc; QUAL.acc = 0; QUAL.n = 0;
+  if (fps < 42 && QUAL.lvl < 3) { QUAL.lvl++; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUAL.ratios[QUAL.lvl])); resize(); }
+}
 const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(48, 1, 0.1, 200);
 const hemi = new T.HemisphereLight(0xffffff, 0x8899aa, 0.85); scene.add(hemi);
@@ -2691,6 +2699,7 @@ const entranceFx = rep('entranceFx', p => { if (p && p.look) emitEntrance(fx, p.
 
 /* ================= BALL LOGIC ================= */
 const GRACE = .25;
+const ROLL_OK = .2;   // a roll dodges only during its first 0.1 s (roll lasts 0.3 s)
 function give(p) {
   const b = G.ball; b.grace = null; b.poison = false; b.mesh.scale.setScalar(1.2); b.mesh.material = BALLMAT; b.perfect = false; b.kind = null; b.homing = 0; b.mode = 'held'; b.holder = p; b.team = p.team; b.live = false; b.plan = null; b.vel.set(0, 0, 0);
   if (G.possTeam !== p.team) { G.possTeam = p.team; G.players.forEach(q => { if (q.team === p.team) q.holdT = 0; }); }
@@ -3049,7 +3058,7 @@ function updateBall(dt) {
     }
     else if (b.live && b.homing && b.homeT && !b.homeT.out) {
       const q = b.homeT;
-      if (q.rollT > 0) b.homing = 0;
+      if (q.rollT > 0 && !q.human) b.homing = 0;   // only computer players shake off a chasing ball by rolling
       else {
         const tx = q.pos.x - b.pos.x, tz = q.pos.z - b.pos.z, hd = Math.hypot(tx, tz);
         const hs = Math.hypot(b.vel.x, b.vel.z);
@@ -3077,8 +3086,8 @@ function updateBall(dt) {
         if (d < (b.thrower && b.thrower.human ? .9 : .75) * p.sz && b.pos.y < 2.2 * p.sz) {
           if (p === b.dodged) continue;
           if (b.grace && b.grace.p === p) graceTouch = true;
-          if (b.thrower && b.thrower.human && p === b.homeT && p.rollT > 0) { b.dodged = p; b.homeT = null; b.homing = 0; b.noHome = true; if (!(b.plan && b.plan.perfect)) smallToast(p.name + '이(가) 마지막 순간에 굴러서 피했어요!'); continue; }
-          if (p.human && p.rollT > .15) {   // rolled at just the right moment: dodges any ball, even a black hole shot
+          if (b.thrower && b.thrower.human && p === b.homeT && p.rollT > 0 && !p.human) { b.dodged = p; b.homeT = null; b.homing = 0; b.noHome = true; if (!(b.plan && b.plan.perfect)) smallToast(p.name + '이(가) 마지막 순간에 굴러서 피했어요!'); continue; }
+          if (p.human && p.rollT > ROLL_OK && !(b.grace && b.grace.p === p && G.t - b.grace.t > .1)) {   // rolled at just the right moment: dodges any ball, even a black hole shot
             if (b.grace) { b.vel.copy(b.grace.vel); b.grace = null; }
             b.dodged = p; b.homeT = null; b.homing = 0; b.noHome = true; say(p, ['t', '딱 맞춰 굴러서 피했어요!'], ['s', p.name + ' 딱 맞춰 굴러서 피했어요!']);
             for (let n = 0; n < 18; n++) fx.spawn(p.pos.clone().add(V(rnd(-.4, .4), rnd(.3, 1.4), rnd(-.4, .4))), V(rnd(-1, 1), rnd(.5, 1.5), rnd(-1, 1)), pick(['#ffffff', '#a8e6ff', '#ffe066']), .5, .1, 2, true, true);
@@ -3345,8 +3354,8 @@ function ambientP(p, dt) {
     if (p.boost > 0 && Math.random() < .5) fx.spawn(p.pos.clone().add(V(rnd(-.5, .5), rnd(.3, 2), rnd(-.5, .5))), V(0, rnd(.5, 1.5), 0), pick(['#ffd23f', '#fff3a6']), .5, .07, 0, true, true);
     if (p.rollT > 0) { p.spin += dt * 22; for (let k = 0; k < 2; k++) fx.spawn(p.pos.clone().add(V(rnd(-.2, .2), .1, rnd(-.2, .2))), V(rnd(-.5, .5), rnd(.2, .8), rnd(-.5, .5)), '#ffffff', .35, .1, 0, false); }
     else p.spin = 0;
-    // stardust & shoe fx
-    for (const f of p.R.fx) partFx(fx, f, p.moving, SC);
+    // stardust & shoe fx (fewer on slow devices)
+    if (QUAL.lvl < 2 || Math.random() < .5) for (const f of p.R.fx) partFx(fx, f, p.moving, SC);
   } finally { NET.amb--; }
 }
 function turnToward(p, v, dt) { const tf = Math.atan2(v.x, v.z); let df = tf - p.face; while (df > PI) df -= 2 * PI; while (df < -PI) df += 2 * PI; p.face += df * Math.min(1, dt * 14); }
@@ -3370,7 +3379,14 @@ function updatePlayers(dt) {
     if (p.remote) {
       // a friend's player: their own device moves it and tells us where it is
       const n = p.net;
-      if (n && n[5] === p.tp) { p.pos.set(n[0], 0, n[1]); p.face = n[2]; p.vel.set(n[3], 0, n[4]); constrain(p); }
+      if (n && n[5] === p.tp) {
+        // go smoothly toward where the friend probably is now (last report + a little of their speed)
+        const age = Math.min(.2, (performance.now() - (p.netAt || 0)) / 1000), tx = n[0] + n[3] * age, tz = n[1] + n[4] * age;
+        const dx = tx - p.pos.x, dz = tz - p.pos.z;
+        if (dx * dx + dz * dz > 9) p.pos.set(tx, 0, tz); else { const k = Math.min(1, dt * 15); p.pos.x += dx * k; p.pos.z += dz * k; }
+        let df = n[2] - p.face; while (df > PI) df -= 2 * PI; while (df < -PI) df += 2 * PI; p.face += df * Math.min(1, dt * 15);
+        p.vel.set(n[3], 0, n[4]); constrain(p);
+      }
       p.moving = p.vel.length() > .3 || p.rollT > 0;
     } else {
       p.pos.addScaledVector(v, dt); constrain(p);
@@ -4098,7 +4114,7 @@ function hostStartGame() {
   startMatch(game);
   // friends' moves
   NET.gsubs = [];
-  G.players.filter(p => p.remote).forEach(p => NET.gsubs.push(db.onValue(RP('in/' + p.seat), v => { if (v && Array.isArray(v)) p.net = v; })));
+  G.players.filter(p => p.remote).forEach(p => NET.gsubs.push(db.onValue(RP('in/' + p.seat), v => { if (v && Array.isArray(v)) { p.net = v; p.netAt = performance.now(); } })));
 }
 function guestGame(g) {
   if (!g || !g.gid || g.gid === NET.lastGid) return;
@@ -4113,7 +4129,12 @@ function guestGame(g) {
   startMatch(g);
   NET.inGame = true; G.countdown = 99;   // wait for the host's clock
   const db = NET.db;
-  NET.gsubs.push(db.onValue(RP('snap'), S => onSnap(S)));
+  NET.fbSnap = null; NET.subT = 0; NET.lastSnapMs = performance.now(); NET.staleShown = false;
+  NET.gsubs.push(db.onValue(RP('result'), r => {
+    if (!r || !G || r.g !== G.gid || G.over || !NET.guest) return;
+    guestEvent(r.quit ? ['quit'] : ['end', r.w, r.bt, r.sts]);
+  }));
+  NET.gsubs.push(() => { if (NET.fbSnap) { NET.fbSnap(); NET.fbSnap = null; } });
   NET.gsubs.push(db.onAdded(RP('ev'), (k, batch) => onEvBatch(batch)));
 }
 
@@ -4133,7 +4154,7 @@ function rtcWire(pc, base, mine, theirs) {
   return () => { ready = true; q.splice(0).forEach(c => pc.addIceCandidate(c).catch(() => {})); };
 }
 async function guestRTC() {
-  if (typeof RTCPeerConnection === 'undefined') return;
+  if (typeof RTCPeerConnection === 'undefined' || /[?&]nop2p=1/.test(location.search)) return;   // nop2p=1: test the internet path
   try {
     const pc = new RTCPeerConnection(RTC_CFG), base = 'rtc/' + NET.seat; NET.pc = pc;
     NET.dcU = pc.createDataChannel('u', { ordered: false, maxRetransmits: 0 }); NET.dcR = pc.createDataChannel('r');
@@ -4161,12 +4182,12 @@ function hostPeer(seat) {
 }
 function hostMsg(seat, data) {
   let m; try { m = JSON.parse(data); } catch (e) { return; }
-  if (m.k === 'in') { if (G && NET.inGame) { const p = G.players.find(q => q.remote && q.seat === seat); if (p) p.net = m.v; } }
+  if (m.k === 'in') { if (G && NET.inGame) { const p = G.players.find(q => q.remote && q.seat === seat); if (p) { p.net = m.v; p.netAt = performance.now(); } } }
   else if (m.k === 'act') hostAction(Object.assign({}, m.v, { s: seat }));
 }
 function guestMsg(data) {
   let m; try { m = JSON.parse(data); } catch (e) { return; }
-  if (m.k === 'snap') onSnap(m.S); else if (m.k === 'ev') onEvBatch(m.b);
+  if (m.k === 'snap') { NET.lastP2PMs = performance.now(); onSnap(m.S); } else if (m.k === 'ev') onEvBatch(m.b);
 }
 // host: send to every friend; returns true if someone still needs the internet database
 function sendPeers(str, ch) {
@@ -4185,6 +4206,7 @@ function buildSnap() {
     p: G.players.map(p => [r2(p.pos.x), r2(p.pos.z), r2(p.face), r1(p.vel.x), r1(p.vel.z), p.hearts, p.maxH, p.out ? 1 : 0,
       r2(Math.max(0, p.invuln)), r2(Math.max(0, p.throwT)), r2(Math.max(0, p.catchT)), r2(Math.max(0, p.rollT)), r1(Math.max(0, p.boost || 0)), p.shield > 0 ? 1 : 0,
       r1(p.poisonT || 0), (p.poisonQ || []).length, p.tp, r2((p.slow || 1) * (p.speedMul || 1)), p.moonBuff ? 1 : 0, p.stain ? 1 : 0]),
+    bv: b.mode === 'throw' || b.mode === 'loose' ? [r1(b.vel.x), r1(b.vel.y), r1(b.vel.z)] : 0,
     b: [Math.max(0, BMODE.indexOf(b.mode)), r2(b.pos.x), r2(b.pos.y), r2(b.pos.z), b.holder ? b.holder.i : -1, Math.max(0, BKIND.indexOf(b.kind || null)), b.poison ? 1 : 0,
       r2(b.holder ? b.holder.holdT : 0), (b.showTrail && b.trail) || 0, b.perfect ? 1 : 0, b.team || 0, b.live ? 1 : 0],
     d: (G.puddles || []).map(pd => [pd.id, r2(pd.mesh.position.x), r2(pd.mesh.position.z), r2(pd.mesh.material.opacity)])
@@ -4200,7 +4222,8 @@ function netHostTick(dt) {
   const db = NET.db, S = buildSnap();
   const needFB = sendPeers(JSON.stringify({ k: 'snap', S }), 'u');
   // the internet path: send the next update only after the last one arrived, so delays don't pile up
-  if (needFB && !NET.snapPending) { NET.snapPending = true; const done = () => { NET.snapPending = false; }; Promise.resolve(db.set(RP('snap'), S)).then(done, done); }
+  NET.fbBackT = (NET.fbBackT || 0) - 1 / 20;
+  if ((needFB || NET.fbBackT <= 0) && !NET.snapPending) { NET.fbBackT = .5; NET.snapPending = true; const done = () => { NET.snapPending = false; }; Promise.resolve(db.set(RP('snap'), S)).then(done, done); }
   flushFx();
   if (NET.q.length) sendEvBatch(NET.q.map(cleanEv), false);
   NET.q = [];
@@ -4221,12 +4244,13 @@ function netSendEnd(winAbs, byTime) {
   NET.q.push(['end', winAbs, byTime ? 1 : 0, sts]);
   const S = buildSnap(); sendPeers(JSON.stringify({ k: 'snap', S }), 'u'); NET.db.set(RP('snap'), S);
   sendEvBatch(NET.q.map(cleanEv), true); NET.q = [];
+  NET.db.set(RP('result'), { g: G.gid, w: winAbs, bt: byTime ? 1 : 0, sts });
   NET.db.remove(RP('game'));
   (NET.gsubs || []).forEach(u => u()); NET.gsubs = [];
 }
 function netQuitMatch() {
   if (NET.host) {
-    sendEvBatch([['quit']], true); NET.db.remove(RP('game'));
+    sendEvBatch([['quit']], true); NET.db.set(RP('result'), { g: G.gid, quit: 1 }); NET.db.remove(RP('game'));
     (NET.gsubs || []).forEach(u => u()); NET.gsubs = [];
     endMatch(null, true);
   } else { endMatch(null, true); leaveRoom(); showHome(); }
@@ -4244,7 +4268,7 @@ function hostAction(a) {
 /* ================= MULTIPLAYER: FRIEND'S DEVICE ================= */
 function guestAction(kind, c) {
   if (!G || !NET.guest || G.over) return;
-  const me = G.me, b = G.ball, db = NET.db, push = o => { if (dcOpen(NET.dcR)) NET.dcR.send(JSON.stringify({ k: 'act', v: o })); else db.push(RP('act'), Object.assign({ s: NET.seat }, o)); };
+  const me = G.me, b = G.ball, db = NET.db, push = o => { if (NET.direct && dcOpen(NET.dcR)) NET.dcR.send(JSON.stringify({ k: 'act', v: o })); else db.push(RP('act'), Object.assign({ s: NET.seat }, o)); };
   const holding = b.mode === 'held' && b.holder === me;
   if (kind === 'main') {
     if (G.countdown > 0 || G.intro > 0) return;
@@ -4265,8 +4289,9 @@ function applySnap(S) {
   if (NET.off == null || o > NET.off) NET.off = o;
   NET.jit = NET.jit * .9 + Math.min(.5, NET.off - o) * .1;
   if (NET.lastHt != null && S.ht > NET.lastHt) NET.ivl = NET.ivl * .9 + Math.min(.3, S.ht - NET.lastHt) * .1;
-  NET.lastHt = S.ht; NET.since = 0; NET.snapB = S;
-  NET.buf.push({ ht: S.ht, p: (S.p || []).map(a => [a[0], a[1], a[2], a[16]]), b: S.b ? [S.b[1], S.b[2], S.b[3]] : null });
+  NET.lastHt = S.ht; NET.since = 0; NET.snapB = S; NET.lastSnapMs = performance.now();
+  if (NET.staleShown) { NET.staleShown = false; smallToastL('다시 연결됐어요!'); }
+  NET.buf.push({ ht: S.ht, p: (S.p || []).map(a => [a[0], a[1], a[2], a[16], a[3], a[4]]), b: S.b ? [S.b[1], S.b[2], S.b[3]] : null, bv: S.bv || null, bm: S.b ? S.b[0] : 0 });
   while (NET.buf.length > 2 && NET.buf[1].ht < S.ht - 1.5) NET.buf.shift();
   const me = G.me;
   (S.p || []).forEach((a, k) => {
@@ -4335,7 +4360,11 @@ function guestTick(dt) {
   const S = NET.snapB, me = G.me, b = G.ball;
   NET.since += dt;
   if (NET.off != null) NET.off -= dt * .01;   // let the clock estimate slowly follow a changing connection
-  const renderT = performance.now() / 1000 + (NET.off || 0) - (NET.ivl + Math.min(.25, NET.jit * 2.5) + .02);
+  // the direct link counts only while its own updates keep coming
+  const direct = dcOpen(NET.dcU) && performance.now() - (NET.lastP2PMs || 0) < 1200;
+  NET.direct = direct;
+  if (performance.now() - (NET.lastSnapMs || 0) > 3000 && !NET.staleShown) { NET.staleShown = true; toastL('연결이 잠깐 끊겼어요. 다시 연결하는 중...', 2.5); }
+  const renderT = performance.now() / 1000 + (NET.off || 0) - (NET.ivl + Math.min(direct ? .2 : .45, NET.jit * 2.5) + .02);
   const buf = NET.buf; let A = null, Bs = null, k = 0;
   if (buf.length) {
     while (k < buf.length - 1 && buf[k + 1].ht <= renderT) k++;
@@ -4343,6 +4372,12 @@ function guestTick(dt) {
     if (k > 0) buf.splice(0, k - 1);
   }
   const f = A && Bs ? clamp((renderT - A.ht) / Math.max(.001, Bs.ht - A.ht), 0, 1) : 0;
+  // an update is late: keep things moving a little with their last speed instead of freezing
+  const ex = A && !Bs ? Math.min(.25, Math.max(0, renderT - A.ht)) : 0;
+  const ease = (obj, x, y, z, rate) => { const d2 = (x - obj.x) ** 2 + (y - obj.y) ** 2 + (z - obj.z) ** 2; if (d2 > 9) obj.set(x, y, z); else { const k = Math.min(1, dt * rate); obj.x += (x - obj.x) * k; obj.y += (y - obj.y) * k; obj.z += (z - obj.z) * k; } };
+  // friends' connections switch between direct and internet: only listen to the internet copy when needed
+  NET.subT = (NET.subT || 0) - dt;
+  if (NET.subT <= 0) { NET.subT = 1; if (!direct && !NET.fbSnap) NET.fbSnap = NET.db.onValue(RP('snap'), S2 => onSnap(S2)); else if (direct && NET.fbSnap) { NET.fbSnap(); NET.fbSnap = null; } }
   if (S) {
     G.t = S.t + NET.since; G.timeLeft = S.tl - NET.since; G.countdown = S.cd > 0 ? S.cd - NET.since : 0; G.intro = S.it > 0 ? Math.max(.001, S.it - NET.since) : 0;
   }
@@ -4364,14 +4399,15 @@ function guestTick(dt) {
   NET.sendT -= dt;
   if (NET.sendT <= 0 && S) {
     NET.sendT = 1 / 20; const v = [r2(me.pos.x), r2(me.pos.z), r2(me.face), r1(me.vel.x), r1(me.vel.z), me.tp];
-    if (dcOpen(NET.dcU)) NET.dcU.send(JSON.stringify({ k: 'in', v }));
+    if (NET.direct) NET.dcU.send(JSON.stringify({ k: 'in', v }));
     else if (!NET.inPending) { NET.inPending = true; const done = () => { NET.inPending = false; }; Promise.resolve(NET.db.set(RP('in/' + NET.seat), v)).then(done, done); }
   }
   for (const p of G.players) {
     if (p !== me) {
       const pa = A && A.p[p.i], pb = Bs && Bs.p[p.i];
-      if (pa && pb && pa[3] === pb[3]) { p.pos.set(pa[0] + (pb[0] - pa[0]) * f, 0, pa[1] + (pb[1] - pa[1]) * f); let df = pb[2] - pa[2]; while (df > PI) df -= 2 * PI; while (df < -PI) df += 2 * PI; p.face = pa[2] + df * f; }
-      else if (pb || pa) { const q = pb && f > .5 ? pb : (pa || pb); p.pos.set(q[0], 0, q[1]); p.face = q[2]; }
+      if (pa && pb && pa[3] === pb[3]) { ease(p.pos, pa[0] + (pb[0] - pa[0]) * f, 0, pa[1] + (pb[1] - pa[1]) * f, 20); let df = pb[2] - pa[2]; while (df > PI) df -= 2 * PI; while (df < -PI) df += 2 * PI; p.face = pa[2] + df * f; }
+      else if (pa && !pb) { ease(p.pos, pa[0] + pa[4] * ex, 0, pa[1] + pa[5] * ex, 20); p.face = pa[2]; if (ex) constrain(p); }
+      else if (pb) { p.pos.set(pb[0], 0, pb[1]); p.face = pb[2]; }
       if (p.rollT > 0) p.rollT -= dt;
       p.moving = p.vel.length() > .3 || p.rollT > 0;
     }
@@ -4381,8 +4417,12 @@ function guestTick(dt) {
   }
   nightTick(dt); pumpkinFlights(dt);
   if (b.mode === 'held' && b.holder === me) b.pos.copy(handPos(me));
-  else if (A && A.b && Bs && Bs.b) b.pos.set(A.b[0] + (Bs.b[0] - A.b[0]) * f, A.b[1] + (Bs.b[1] - A.b[1]) * f, A.b[2] + (Bs.b[2] - A.b[2]) * f);
-  else if (A && A.b) b.pos.set(A.b[0], A.b[1], A.b[2]);
+  else if (A && A.b && Bs && Bs.b) ease(b.pos, A.b[0] + (Bs.b[0] - A.b[0]) * f, A.b[1] + (Bs.b[1] - A.b[1]) * f, A.b[2] + (Bs.b[2] - A.b[2]) * f, 30);
+  else if (A && A.b) {
+    const v0 = A.bv; let x = A.b[0], y = A.b[1], z = A.b[2];
+    if (v0 && ex) { x += v0[0] * ex; z += v0[2] * ex; y = A.bm === 1 ? Math.max(.2, y + v0[1] * ex - 3.5 * ex * ex) : y; }
+    ease(b.pos, x, y, z, 30);
+  }
   if (b.mode === 'throw' || b.mode === 'pass') ballTrail();
   ballVisual(dt);
   if (arenaGroup && arenaGroup.userData.anim) arenaGroup.userData.anim(G.t, dt);
@@ -4447,6 +4487,7 @@ function loop(now) {
   }
   if (G && G.cele) { updateCelebration(dt); fx.update(dt); }
   if (G && (G.running || G.over)) renderer.render(scene, camera);
+  if (G && G.running && !G.paused) qualityTick(dt);
   // preview
   if (pvChar && pvHost && pvHost.offsetParent !== null) {
     pvT += dt; const R = pvChar;
