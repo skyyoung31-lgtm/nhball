@@ -4199,6 +4199,12 @@ function sendPeers(str, ch) {
 /* ================= MULTIPLAYER: HOST SENDS ================= */
 const BMODE = ['held', 'throw', 'pass', 'loose', 'wait', 'none'], BKIND = [null, 'power', 'fire', 'black'];
 const r2 = v => Math.round(v * 100) / 100, r1 = v => Math.round(v * 10) / 10;
+function ballVelForSnap() {
+  const b = G.ball;
+  if (b.mode === 'throw' || b.mode === 'loose') return b.grace ? [0, 0, 0] : [r1(b.vel.x), r1(b.vel.y), r1(b.vel.z)];
+  if (b.mode === 'pass' && b.p0 && b.T) { const s = Math.min(1, (G.t - b.t0) / b.T); return [r1((b.p1.x - b.p0.x) / b.T), r1((b.p1.y - b.p0.y) / b.T + 4 * b.h * (1 - 2 * s) / b.T), r1((b.p1.z - b.p0.z) / b.T)]; }
+  return 0;
+}
 function buildSnap() {
   const b = G.ball;
   return {
@@ -4206,7 +4212,7 @@ function buildSnap() {
     p: G.players.map(p => [r2(p.pos.x), r2(p.pos.z), r2(p.face), r1(p.vel.x), r1(p.vel.z), p.hearts, p.maxH, p.out ? 1 : 0,
       r2(Math.max(0, p.invuln)), r2(Math.max(0, p.throwT)), r2(Math.max(0, p.catchT)), r2(Math.max(0, p.rollT)), r1(Math.max(0, p.boost || 0)), p.shield > 0 ? 1 : 0,
       r1(p.poisonT || 0), (p.poisonQ || []).length, p.tp, r2((p.slow || 1) * (p.speedMul || 1)), p.moonBuff ? 1 : 0, p.stain ? 1 : 0]),
-    bv: b.mode === 'throw' || b.mode === 'loose' ? [r1(b.vel.x), r1(b.vel.y), r1(b.vel.z)] : 0,
+    bv: ballVelForSnap(),
     b: [Math.max(0, BMODE.indexOf(b.mode)), r2(b.pos.x), r2(b.pos.y), r2(b.pos.z), b.holder ? b.holder.i : -1, Math.max(0, BKIND.indexOf(b.kind || null)), b.poison ? 1 : 0,
       r2(b.holder ? b.holder.holdT : 0), (b.showTrail && b.trail) || 0, b.perfect ? 1 : 0, b.team || 0, b.live ? 1 : 0],
     d: (G.puddles || []).map(pd => [pd.id, r2(pd.mesh.position.x), r2(pd.mesh.position.z), r2(pd.mesh.material.opacity)])
@@ -4291,7 +4297,7 @@ function applySnap(S) {
   if (NET.lastHt != null && S.ht > NET.lastHt) NET.ivl = NET.ivl * .9 + Math.min(.3, S.ht - NET.lastHt) * .1;
   NET.lastHt = S.ht; NET.since = 0; NET.snapB = S; NET.lastSnapMs = performance.now();
   if (NET.staleShown) { NET.staleShown = false; smallToastL('다시 연결됐어요!'); }
-  NET.buf.push({ ht: S.ht, p: (S.p || []).map(a => [a[0], a[1], a[2], a[16], a[3], a[4]]), b: S.b ? [S.b[1], S.b[2], S.b[3]] : null, bv: S.bv || null, bm: S.b ? S.b[0] : 0 });
+  NET.buf.push({ ht: S.ht, p: (S.p || []).map(a => [a[0], a[1], a[2], a[16], a[3], a[4], a[11] > 0 ? 1 : 0, a[7]]), b: S.b ? [S.b[1], S.b[2], S.b[3]] : null, bv: S.bv || null, bm: S.b ? S.b[0] : 0 });
   while (NET.buf.length > 2 && NET.buf[1].ht < S.ht - 1.5) NET.buf.shift();
   const me = G.me;
   (S.p || []).forEach((a, k) => {
@@ -4374,6 +4380,9 @@ function guestTick(dt) {
   const f = A && Bs ? clamp((renderT - A.ht) / Math.max(.001, Bs.ht - A.ht), 0, 1) : 0;
   // an update is late: keep things moving a little with their last speed instead of freezing
   const ex = A && !Bs ? Math.min(.25, Math.max(0, renderT - A.ht)) : 0;
+  const hs = Bs ? Math.max(.001, Bs.ht - A.ht) : 0, t2 = f * f, t3 = t2 * f;
+  const h00 = 2 * t3 - 3 * t2 + 1, h10 = t3 - 2 * t2 + f, h01 = -2 * t3 + 3 * t2, h11 = t3 - t2;
+  const curve = (p0, v0, p1, v1) => h00 * p0 + h10 * hs * v0 + h01 * p1 + h11 * hs * v1;
   const ease = (obj, x, y, z, rate) => { const d2 = (x - obj.x) ** 2 + (y - obj.y) ** 2 + (z - obj.z) ** 2; if (d2 > 9) obj.set(x, y, z); else { const k = Math.min(1, dt * rate); obj.x += (x - obj.x) * k; obj.y += (y - obj.y) * k; obj.z += (z - obj.z) * k; } };
   // friends' connections switch between direct and internet: only listen to the internet copy when needed
   NET.subT = (NET.subT || 0) - dt;
@@ -4405,8 +4414,9 @@ function guestTick(dt) {
   for (const p of G.players) {
     if (p !== me) {
       const pa = A && A.p[p.i], pb = Bs && Bs.p[p.i];
-      if (pa && pb && pa[3] === pb[3]) { ease(p.pos, pa[0] + (pb[0] - pa[0]) * f, 0, pa[1] + (pb[1] - pa[1]) * f, 20); let df = pb[2] - pa[2]; while (df > PI) df -= 2 * PI; while (df < -PI) df += 2 * PI; p.face = pa[2] + df * f; }
-      else if (pa && !pb) { ease(p.pos, pa[0] + pa[4] * ex, 0, pa[1] + pa[5] * ex, 20); p.face = pa[2]; if (ex) constrain(p); }
+      const smooth = pa && pb && !pa[6] && !pb[6] && pa[7] === pb[7];
+      if (pa && pb && pa[3] === pb[3]) { ease(p.pos, smooth ? curve(pa[0], pa[4], pb[0], pb[4]) : pa[0] + (pb[0] - pa[0]) * f, 0, smooth ? curve(pa[1], pa[5], pb[1], pb[5]) : pa[1] + (pb[1] - pa[1]) * f, 30); let df = pb[2] - pa[2]; while (df > PI) df -= 2 * PI; while (df < -PI) df += 2 * PI; p.face = pa[2] + df * f; }
+      else if (pa && !pb) { ease(p.pos, pa[0] + pa[4] * ex, 0, pa[1] + pa[5] * ex, 30); p.face = pa[2]; if (ex) constrain(p); }
       else if (pb) { p.pos.set(pb[0], 0, pb[1]); p.face = pb[2]; }
       if (p.rollT > 0) p.rollT -= dt;
       p.moving = p.vel.length() > .3 || p.rollT > 0;
@@ -4417,13 +4427,19 @@ function guestTick(dt) {
   }
   nightTick(dt); pumpkinFlights(dt);
   if (b.mode === 'held' && b.holder === me) b.pos.copy(handPos(me));
-  else if (A && A.b && Bs && Bs.b) ease(b.pos, A.b[0] + (Bs.b[0] - A.b[0]) * f, A.b[1] + (Bs.b[1] - A.b[1]) * f, A.b[2] + (Bs.b[2] - A.b[2]) * f, 30);
+  else if (A && A.b && Bs && Bs.b) {
+    const va = A.bv, vb = Bs.bv;
+    if (va && vb && A.bm === Bs.bm) ease(b.pos, curve(A.b[0], va[0], Bs.b[0], vb[0]), Math.max(.15, curve(A.b[1], va[1], Bs.b[1], vb[1])), curve(A.b[2], va[2], Bs.b[2], vb[2]), 60);
+    else ease(b.pos, A.b[0] + (Bs.b[0] - A.b[0]) * f, A.b[1] + (Bs.b[1] - A.b[1]) * f, A.b[2] + (Bs.b[2] - A.b[2]) * f, 60);
+  }
   else if (A && A.b) {
     const v0 = A.bv; let x = A.b[0], y = A.b[1], z = A.b[2];
-    if (v0 && ex) { x += v0[0] * ex; z += v0[2] * ex; y = A.bm === 1 ? Math.max(.2, y + v0[1] * ex - 3.5 * ex * ex) : y; }
-    ease(b.pos, x, y, z, 30);
+    if (v0 && ex) { x += v0[0] * ex; z += v0[2] * ex; y = A.bm === 1 || A.bm === 2 ? Math.max(.2, y + v0[1] * ex - 3.5 * ex * ex) : y; }
+    ease(b.pos, x, y, z, 60);
   }
-  if (b.mode === 'throw' || b.mode === 'pass') ballTrail();
+  // trail follows the ball as drawn (a moment in the past), not the newest message
+  const shownMode = A ? A.bm : -1;
+  if ((shownMode === 1 || shownMode === 2) && (b.mode === 'throw' || b.mode === 'pass')) ballTrail();
   ballVisual(dt);
   if (arenaGroup && arenaGroup.userData.anim) arenaGroup.userData.anim(G.t, dt);
 }
