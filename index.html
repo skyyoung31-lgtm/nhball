@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>공을가져가</title>
-<!-- MapleStory 2.5-Head SD Remodel + Vivid Rim Shader + Hat-Tuck Cache + Dynamic Shadow & Camera Shake (v4 In-Place Build) -->
+<!-- MapleStory 2.5-Head SD Remodel + Multiplayer Character Visibility Fix + Dracula Drain Sync (v5 In-Place Build) -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
 <style>
@@ -199,7 +199,7 @@ body.inGame #muteBtn{top:60px;left:auto;right:12px;padding:6px 10px;font-size:15
     <ul style="margin:2px 0 6px;padding-left:22px"><li><span id="helpTix"></span><b>황금 보스 티켓</b> 1장으로 도전해요. 티켓은 일반 경기·보스 승리 때 <b>10% 확률</b>로 받거나, 상점에서 <b>500점</b>에 사요.</li><li>4명이 함께 보스(체력 10)와 싸워요. 이기면 다음 보스가 열려요.<br>🦇 드라큘라 → 🎃 펌킨걸 → 🧟 좀비 → ⚡ 프랑켄슈타인 → 🐺 늑대인간 → 👻 유령 → 🎅 산타</li><li>이기면 <b>🎰 보상 룰렛</b>! 아직 없는 아이템이 나오거나, 이미 가진 칸이면 <b>💰777점</b>이에요.</li><li>💰가 <b>3번 연속</b> 나오면 다음 룰렛은 아이템이 꼭 나와요.</li></ul>
     <h3 style="margin:14px 0 4px">✨ 세트 효과 (영역전개)</h3>
     <ul style="margin:2px 0 6px;padding-left:22px"><li>같은 보스 아이템을 <b>8개 이상</b> 입고, 내 하트가 <b>1개</b>가 되면 발동해요.</li>
-      <li>🦇 드라큘라: 맞히면 하트 1개 회복</li><li>🎃 펌킨걸: 상대 코트에 호박 폭탄 (밟으면 앞이 가리고 미끄러져요)</li><li>🧟 좀비: 상대가 느려지고 잘 못 피해요</li><li>⚡ 프랑켄슈타인: 독 공 (20초 뒤 하트 1개 더)</li><li>🐺 늑대인간: 2배 빠르고, 공이 가끔 저절로 비껴가요</li><li>👻 유령: 공이 미니 유령 2개로 갈라져요</li><li>🎅 산타: 선물 폭탄 (주변 2초 기절) + 루돌프가 공을 물어 와요</li><li>💰 억만장자(전부 입기): 상대 코트에 슈퍼카가 달려요 (부딪히면 기절)</li></ul>
+      <li>🦇 드라큘라: 영역이 펼쳐진 뒤 상대를 맞히면 하트 1개 회복</li><li>🎃 펌킨걸: 상대 코트에 호박 폭탄 (밟으면 앞이 가리고 미끄러져요)</li><li>🧟 좀비: 상대가 느려지고 잘 못 피해요</li><li>⚡ 프랑켄슈타인: 독 공 (20초 뒤 하트 1개 더)</li><li>🐺 늑대인간: 2배 빠르고, 공이 가끔 저절로 비껴가요</li><li>👻 유령: 공이 미니 유령 2개로 갈라져요</li><li>🎅 산타: 선물 폭탄 (주변 2초 기절) + 루돌프가 공을 물어 와요</li><li>💰 억만장자(전부 입기): 상대 코트에 슈퍼카가 달려요 (부딪히면 기절)</li></ul>
     <h3 style="margin:14px 0 4px">👑 완전체</h3>
     <ul style="margin:2px 0 6px;padding-left:22px"><li>한 보스 아이템을 <b>모두 모으면</b> 그 보스의 특별 칭호를 받아요.</li><li>모두 <b>입으면</b> 경기 시작 때 완전체 등장 효과 + <b>이동 속도 1.3배</b> (억만장자 세트도 1.3배)</li></ul>
     <h3 style="margin:14px 0 4px">👫 친구와 함께</h3>
@@ -3163,7 +3163,14 @@ function emitEntrance(fx, kind, pos) {
 
 /* ================= SCENES ================= */
 const canvas = $('game');
-const renderer = new T.WebGLRenderer({ canvas, antialias: true });
+const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); }, false);
+canvas.addEventListener('webglcontextrestored', () => {
+  try {
+    resize();
+    if (G && (G.running || G.cele)) { if (!(G.intro > 0)) updateCamera(); renderer.compile(scene, camera); renderer.render(scene, camera); }
+  } catch (e) {}
+}, false);
 // if the game runs slowly on this device, draw with fewer pixels and fewer sparkles
 const QUAL = { lvl: (navigator.maxTouchPoints > 0 || /Android|iPad|iPhone|Mobile/i.test(navigator.userAgent)) ? 1 : 0, ratios: [1.6, 1.25, 1, .8], acc: 0, n: 0, slow: 0 };
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUAL.ratios[QUAL.lvl]));
@@ -3539,10 +3546,39 @@ function mergeChar(R) {
     R.merged = [before, after];
   } catch (e) { R.merged = 'err ' + e.message; }
 }
+function safeLook(raw) {
+  const out = Object.assign({}, DEFAULT_LOOK);
+  if (raw && typeof raw === 'object') {
+    for (const k in DEFAULT_LOOK) {
+      const id = raw[k];
+      if (typeof id === 'string' && BYID[id] && BYID[id].part === k) out[k] = id;
+    }
+  }
+  return out;
+}
+function disposePlayer3D(p) {
+  if (!p || !p.R || !p.R.g) return;
+  const cachedGeos = new Set(Object.values(G_CACHE));
+  if (p.R.faceTex) { try { p.R.faceTex.dispose(); } catch (e) {} p.R.faceTex = null; }
+  p.R.g.traverse(o => {
+    if (o.isMesh && o.geometry && !cachedGeos.has(o.geometry)) {
+      try { o.geometry.dispose(); } catch (e) {}
+    }
+  });
+}
 function makePlayer(i, team, human, look, name, seat, isMe) {
   if (isMe === undefined) isMe = human;
+  look = safeLook(look);
+  name = (name == null || name === '') ? '친구' : String(name);
   const tc = team === 0 ? TEAMC[OPT.team] : TEAMC[OPT.team === 'blue' ? 'red' : 'blue'];
-  const R = buildChar(look, tc); mergeChar(R); R.g.scale.setScalar(SC); scene.add(R.g);
+  const R = buildChar(look, tc); mergeChar(R); R.g.scale.setScalar(SC); R.g.visible = true;
+  R.g.traverse(o => {
+    if (o.isMesh) {
+      o.frustumCulled = false;
+      if (o.geometry && o.geometry.attributes && o.geometry.attributes.position && !o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    }
+  });
+  scene.add(R.g);
   const p = { setBonus: bossSetOf(look) || (richFull(look) ? 'rich' : null), i, team, human, look, name, R, pos: V(0, 0, 0), vel: V(0, 0, 0), face: team === 0 ? PI / 2 : -PI / 2, hearts: BOSSES[OPT.diff] ? 3 : OPT.hearts, maxH: BOSSES[OPT.diff] ? 3 : OPT.hearts, sz: 1, out: false, catchUntil: -1, catchCD: 0, catchT: 0, throwT: 0, rollT: 0, rollCD: 0, rollDir: V(1, 0, 0), invuln: 0, shield: 0, walk: 0, moving: false, holdT: 0, spin: 0,
     st: { hits: 0, catches: 0, passes: 0, outHits: 0, outCatches: 0 }, ai: { replan: 0, tgt: V(0, 0, 0), decide: 0 } };
   p.seat = seat || null; p.me = !!isMe; p.remote = !!(human && seat && !isMe); p.tp = 0;
@@ -3710,7 +3746,7 @@ function startMatch(MP) {
   ['moonFx', 'nightFx', 'hauntFx', 'pkSplat', 'bossIntro'].forEach(id => { const e = $(id); if (e) e.remove(); });
   if (G && G.ball && G.ball.glow) { scene.remove(G.ball.glow); scene.remove(G.ball.ring); }
   if (G && G.ball && G.ball.skin) scene.remove(G.ball.skin);
-  if (G) { (G.pumpkins || []).forEach(k => scene.remove(k.mesh)); (G.puddles || []).forEach(k => scene.remove(k.mesh)); G.players.forEach(p => { scene.remove(p.R.g); p.el.remove(); if (p.swamp) scene.remove(p.swamp); }); G.items.forEach(it => scene.remove(it.mesh)); scene.remove(G.ball.mesh); scene.remove(G.ball.sh); }
+  if (G) { (G.pumpkins || []).forEach(k => scene.remove(k.mesh)); (G.puddles || []).forEach(k => scene.remove(k.mesh)); G.players.forEach(p => { scene.remove(p.R.g); disposePlayer3D(p); p.el.remove(); if (p.swamp) scene.remove(p.swamp); }); G.items.forEach(it => scene.remove(it.mesh)); scene.remove(G.ball.mesh); scene.remove(G.ball.sh); }
   if (G && G.clones) G.clones.forEach(c => scene.remove(c.mesh));
   if (G && G.mgMain) scene.remove(G.mgMain);
   if (G && G.giftMain) scene.remove(G.giftMain);
@@ -3728,11 +3764,13 @@ function startMatch(MP) {
   const BOSS = BOSSES[OPT.diff];
   const makeBoss = i => { const bp = makePlayer(i, 1, false, BOSS.look, BOSS.name); bp.isBoss = true; bp.fullSpd = 1; bp.isZombie = !!BOSS.zombie; bp.bossCfg = BOSS; bp.D = Object.assign({}, BOSSD); bp.bossKey = OPT.diff; bp.hearts = bp.maxH = BOSS.hp; bp.sz = 1.6; bp.R.g.scale.setScalar(SC * 1.6); bp.el.classList.add('boss'); return bp; };
   if (MP) {
-    // everyone builds the same players from the host's list
-    MP.roster.forEach(r => {
-      if (r.boss) { players.push(makeBoss(r.i)); return; }
-      const p = makePlayer(r.i, r.team, !!r.human, r.look, r.name, r.seat || null, !!r.seat && r.seat === NET.seat);
-      if (!r.human) { p.lvl = r.lvl; if (r.ally) p.D = Object.assign({}, DIFF[r.lvl]); }
+    // everyone builds the same players from the host's list (handle Firebase sparse objects/arrays safely)
+    const rawList = Array.isArray(MP.roster) ? MP.roster : Object.values(MP.roster || {});
+    rawList.filter(Boolean).forEach((r, idx) => {
+      const pi = typeof r.i === 'number' ? r.i : idx;
+      if (r.boss) { players.push(makeBoss(pi)); return; }
+      const p = makePlayer(pi, r.team === 1 ? 1 : 0, !!r.human, safeLook(r.look), r.name || '친구', r.seat || null, !!r.seat && r.seat === NET.seat);
+      if (!r.human) { p.lvl = DIFF[r.lvl] ? r.lvl : 'normal'; if (r.ally) p.D = Object.assign({}, DIFF[p.lvl]); }
       players.push(p);
     });
   } else {
@@ -3774,10 +3812,19 @@ function startMatch(MP) {
   // ui
   playMusic(BOSSES[OPT.diff] ? BOSSES[OPT.diff].music : 'match'); document.body.classList.add('inGame');
   showScreen(null); $('hud').classList.add('on'); $('labels').style.display = 'block';
-  updateHUD(true);
+  G.players.forEach(p => {
+    if (!Number.isFinite(p.pos.x) || !Number.isFinite(p.pos.z)) { p.pos.set(sideOf(p.team) * 4, 0, 0); constrain(p); }
+    p.invuln = 0; p.ghostA = undefined;
+    if (p.R && p.R.g) { p.R.g.visible = true; animChar(p, 0); }
+  });
   G.running = true;
-  if (!NET.guest) { const g0 = G; setTimeout(() => { if (G === g0) G.players.forEach(p => { if (p.human) entranceFx(p); }); }, 100); }
   resize(); placeJoy();
+  if (G.intro > 0 && typeof introCam === 'function') introCam(0);
+  else updateCamera();
+  updateLabels();
+  updateHUD(true);
+  try { renderer.render(scene, camera); } catch (e) {}
+  if (!NET.guest) { const g0 = G; setTimeout(() => { if (G === g0) G.players.forEach(p => { if (p.human) entranceFx(p); }); }, 100); }
   setTimeout(() => { try { if (G && !G.over) renderer.compile(scene, camera); } catch (e) {} }, 50);
 }
 const ttlFlash = rep('ttlFlash', p => { if (p && G) p.ttUntil = G.t + 2; });
@@ -3951,7 +3998,7 @@ function ballDead0() {
 }
 // ---------- boss special skills ----------
 const BOSS_INFO = {
-  boss: { desc: '밤의 귀족 흡혈귀. 날렵하게 불꽃슛과 블랙홀슛을 던져요.', skill: '🩸 영역전개 · 피의 만찬 — 체력이 2 이하일 때 우리 편을 맞히면 체력을 1 회복해요.', set: '🩸 영역전개 · 피의 만찬: 내 하트가 1개일 때 상대를 맞히면 하트 1개 회복' },
+  boss: { desc: '밤의 귀족 흡혈귀. 날렵하게 불꽃슛과 블랙홀슛을 던져요.', skill: '🩸 영역전개 · 피의 만찬 — 체력이 3 이하가 되면 영역이 펼쳐지고, 우리 편을 맞히면 체력을 1 회복해요.', set: '🩸 영역전개 · 피의 만찬: 내 하트가 1개가 되면 영역이 펼쳐지며, 상대를 맞혀 하트를 회복해요' },
   pumpkin: { desc: '할로윈 밤의 장난꾸러기. 호박을 들고 다니며 코트를 엉망으로 만들어요.', skill: '🎃 영역전개 · 펌킨 카니발 — 체력 3 이하가 되면 우리 코트에 호박을 던져요. 터진 호박을 밟으면 앞이 안 보여요.', set: '🎃 영역전개 · 펌킨 카니발: 내 하트가 1개 이하일 때 상대 코트에 호박을 던져요. 밟으면 앞이 가리고 미끄러져요' },
   zombie: { desc: '붕대를 칭칭 감은 끈질긴 좀비. 쓰러뜨려도 끝까지 버텨요.', skill: '🧟 영역전개 · 망자의 늪 — 체력 3 이하가 되면 우리 팀 모두의 이동 속도가 절반이 돼요.', set: '🧟 영역전개 · 망자의 늪: 내 하트가 1개가 되면 상대팀 이동·구르기 속도 절반, 잡기도 어려워져요' },
   frank: { desc: '번개로 깨어난 실험실의 괴물. 무겁지만 힘이 엄청나요.', skill: '⚡ 영역전개 · 프로젝트 볼트 — 체력 3 이하가 되면 독 공을 던져요. 맞으면 20초 뒤 하트가 1개 더 줄어요. 독은 겹치지 않아요.', set: '⚡ 영역전개 · 프로젝트 볼트: 내 하트가 1개 이하일 때 내 공에 독이 묻어요' },
@@ -3985,11 +4032,20 @@ function skillBanner(title, sub, col) {
   setTimeout(() => { d.style.opacity = 0; }, 2200); setTimeout(() => d.remove(), 2800);
 }
 function draculaDrain(boss, victim) {
-  boss.hearts = boss.isBoss ? Math.min(boss.maxH, boss.hearts + 1) : boss.hearts + 1; if (boss.hearts > boss.maxH) boss.maxH = boss.hearts;
+  const cap = boss.isBoss ? boss.maxH : Math.max(2, boss.maxH);
+  if (boss.hearts >= cap) return;
+  boss.hearts = Math.min(cap, boss.hearts + 1);
+  if (boss.hearts > boss.maxH) boss.maxH = boss.hearts;
   drainFx(boss, victim, boss.hearts);
 }
 const drainFx = rep('drainFx', function (boss, victim, hearts) {
-  if (boss === G.me) toastL('흡혈! 하트 ' + hearts + '개');
+  if (!G || !boss || !victim) return;
+  if (typeof hearts === 'number' && Number.isFinite(hearts)) {
+    boss.hearts = hearts;
+    if (hearts > boss.maxH) boss.maxH = hearts;
+    updateHUD(true);
+  }
+  if (boss === G.me) toastL('흡혈! 하트 ' + boss.hearts + '개');
   skillBanner('🩸 흡혈 기술!', (boss.isBoss ? '드라큘라' : boss.name) + '가 피를 빨아 체력을 1 회복했어요', '#ff1a3a');
   const t0 = ac().currentTime; tone(300, .5, 'sawtooth', .05, t0, null, 120); tone(620, .35, 'sine', .05, t0 + .2, null, 900);
   const from = victim.pos.clone().add(V(0, 1.2, 0)), to = boss.pos.clone().add(V(0, 2.2, 0));
@@ -4573,7 +4629,7 @@ function ghostTick(dt) {
 }
 function bossSkillCheck(boss) {
   if (boss.skillOn || boss.hearts > 3 || boss.hearts <= 0) return;
-  const bsub = { boss: '체력이 2 이하일 때 우리 편을 맞히면 체력을 회복해요', zombie: '발밑에 늪이 생겨 우리 팀 이동 속도가 절반이 돼요', wolf: '늑대인간이 2배로 빨라지고 공도 더 빨라져요', pumpkin: '우리 코트에 호박 폭탄을 던져요', santa: '산타의 공이 선물 폭탄이 되고, 떨어진 공은 루돌프가 물어다 줘요', frank: '공에 맞으면 독에 걸려 20초 뒤 하트가 1개 더 줄어요', ghost: '유령의 공이 미니 유령 2마리로 갈라져요' }[boss.bossKey];
+  const bsub = { boss: '우리 편을 맞히면 피를 빨아 체력을 1 회복해요', zombie: '발밑에 늪이 생겨 우리 팀 이동 속도가 절반이 돼요', wolf: '늑대인간이 2배로 빨라지고 공도 더 빨라져요', pumpkin: '우리 코트에 호박 폭탄을 던져요', santa: '산타의 공이 선물 폭탄이 되고, 떨어진 공은 루돌프가 물어다 줘요', frank: '공에 맞으면 독에 걸려 20초 뒤 하트가 1개 더 줄어요', ghost: '유령의 공이 미니 유령 2마리로 갈라져요' }[boss.bossKey];
   if (bsub) domainFx(boss, boss.bossKey, boss.bossCfg.name + '의 영역! ' + bsub);
   if (boss.bossKey === 'boss') boss.skillOn = true;
   if (boss.bossKey === 'zombie') { boss.skillOn = true; castSwamp(boss, .5, '발밑에 붕대 늪이 생겨 이동 속도가 절반이 돼요'); }
@@ -4742,8 +4798,8 @@ function hitPlayer(p, b) {
     if (p.isBoss) bossSkillCheck(p);
     else if (p.setBonus && p.hearts === 1) setSkillCheck(p);
     if (th && th.team !== p.team && !th.out) {
-      if (th.isBoss && th.bossKey === 'boss' && th.hearts <= 2) draculaDrain(th, p);
-      else if (!th.isBoss && th.setBonus === 'boss' && th.hearts === 1) draculaDrain(th, p);
+      if (th.isBoss && th.bossKey === 'boss' && (th.skillOn || th.hearts <= 3)) draculaDrain(th, p);
+      else if (!th.isBoss && th.setBonus === 'boss' && (th.hearts === 1 || (th.skillOn && th.hearts < Math.max(2, th.maxH)))) draculaDrain(th, p);
     }
     if (th) { if (th.out) th.st.outHits++; else th.st.hits++; if (th.ttIc) ttlFlash(th); }
     const cols = b.kind === 'black' ? (b.money ? ['#ffd23f', '#7ed957', '#2e8b47'] : ['#7b2cff', '#c49bff', '#12002a']) : ['#ffffff', '#ffe066', '#ff7a7a'];
@@ -5148,13 +5204,13 @@ function updatePlayers(dt) {
     if (p.remote) {
       // a friend's player: their own device moves it and tells us where it is
       const n = p.net;
-      if (n && n[5] === p.tp) {
-        // go smoothly toward where the friend probably is now (last report + a little of their speed)
-        const age = Math.min(.2, (performance.now() - (p.netAt || 0)) / 1000), tx = n[0] + n[3] * age, tz = n[1] + n[4] * age;
+      if (n && n[5] === p.tp && Number.isFinite(n[0]) && Number.isFinite(n[1])) {
+        const vx = Number.isFinite(n[3]) ? n[3] : 0, vz = Number.isFinite(n[4]) ? n[4] : 0, nf = Number.isFinite(n[2]) ? n[2] : p.face;
+        const age = Math.min(.2, (performance.now() - (p.netAt || 0)) / 1000), tx = n[0] + vx * age, tz = n[1] + vz * age;
         const dx = tx - p.pos.x, dz = tz - p.pos.z;
         if (dx * dx + dz * dz > 9) p.pos.set(tx, 0, tz); else { const k = Math.min(1, dt * 15); p.pos.x += dx * k; p.pos.z += dz * k; }
-        let df = n[2] - p.face; while (df > PI) df -= 2 * PI; while (df < -PI) df += 2 * PI; p.face += df * Math.min(1, dt * 15);
-        p.vel.set(n[3], 0, n[4]); constrain(p);
+        let df = nf - p.face; while (df > PI) df -= 2 * PI; while (df < -PI) df += 2 * PI; p.face += df * Math.min(1, dt * 15);
+        p.vel.set(vx, 0, vz); constrain(p);
       }
       p.moving = p.vel.length() > .3 || p.rollT > 0;
     } else {
@@ -5182,8 +5238,11 @@ function syncShadow(R) {
 }
 function animChar(p, dt) {
   const R = p.R;
+  if (!Number.isFinite(p.pos.x) || !Number.isFinite(p.pos.z)) { p.pos.set(sideOf(p.team) * 4, 0, 0); constrain(p); }
+  if (!Number.isFinite(p.face)) p.face = p.team === 0 ? PI / 2 : -PI / 2;
+  if (!Number.isFinite(p.invuln)) p.invuln = 0;
   R.g.position.copy(p.pos);
-  R.g.rotation.y = p.face + p.spin;
+  R.g.rotation.y = p.face + (p.spin || 0);
   p.walk += dt * (p.moving ? 13 : 0);
   const sw = p.moving ? Math.sin(p.walk) * .72 : 0;
   R.legL.rotation.x = sw; R.legR.rotation.x = -sw;
@@ -5819,7 +5878,7 @@ function uniqueName(base, seats, mySeat) {
   for (let k = 2; ; k++) if (!used.has(base + k)) return base + k;
 }
 function mySeatInfo(team) {
-  return { name: NET.myName || (SAVE.name || '').trim() || '친구', look: SAVE.look, team: team || 0, tix: SAVE.admin ? 99 : (SAVE.tickets || 0), admin: SAVE.admin ? 1 : 0, ts: Date.now() };
+  return { name: NET.myName || (SAVE.name || '').trim() || '친구', look: safeLook(SAVE.look), team: team || 0, tix: SAVE.admin ? 99 : (SAVE.tickets || 0), admin: SAVE.admin ? 1 : 0, ts: Date.now() };
 }
 function openMulti() {
   if (!(SAVE.name || '').trim()) { toastL('먼저 내 이름을 입력해 주세요!'); $('nameIn').focus(); return; }
@@ -5920,11 +5979,13 @@ function mythAnnounce(t, name) {
 function showRoom() {
   if (!NET.room) return showHome();
   if (G && G.running && !G.over) return;
+  if (G && G.over) G.cele = null;
   playMusic('lobby'); document.body.classList.remove('inGame'); $('hud').classList.remove('on'); $('labels').style.display = 'none';
   showScreen('sRoom'); $('roomCode').textContent = NET.room;
-  // update my info (tickets or looks may have changed)
-  const me = NET.seats[NET.seat];
-  if (NET.db && NET.seat) NET.db.update(RP('seats/' + NET.seat), { name: NET.myName || (SAVE.name || '').trim() || '친구', look: SAVE.look, tix: SAVE.admin ? 99 : (SAVE.tickets || 0), admin: SAVE.admin ? 1 : 0, team: me ? me.team : 0 });
+  // update my info (preserve assigned team if seats snapshot hasn't arrived yet)
+  const me = NET.seats[NET.seat], rj = loadRejoin();
+  const curTeam = me ? me.team : (rj && rj.seat === NET.seat && typeof rj.team === 'number' ? rj.team : 0);
+  if (NET.db && NET.seat) NET.db.update(RP('seats/' + NET.seat), { name: NET.myName || (SAVE.name || '').trim() || '친구', look: safeLook(SAVE.look), tix: SAVE.admin ? 99 : (SAVE.tickets || 0), admin: SAVE.admin ? 1 : 0, team: curTeam });
   renderRoom();
 }
 function seatList() { return Object.entries(NET.seats).map(([id, s]) => Object.assign({ id }, s)).sort((a, b) => (b.id === NET.hostSeat) - (a.id === NET.hostSeat) || a.ts - b.ts); }
@@ -6050,9 +6111,15 @@ function hostAwayCheck() {
 
 /* ================= MULTIPLAYER: START ================= */
 function matchOpts(o) {
+  o = o || {};
   OPT.team = 'blue';
-  if (o.mode === 'boss') { OPT.diff = o.boss; }
-  else { OPT.diff = o.diff; OPT.time = o.time; OPT.hearts = o.hearts; OPT.arena = o.arena; }
+  if (o.mode === 'boss') { OPT.diff = BOSSES[o.boss] ? o.boss : 'boss'; }
+  else {
+    OPT.diff = DIFF[o.diff] && !BOSSES[o.diff] ? o.diff : 'normal';
+    OPT.time = Number(o.time) || 3;
+    OPT.hearts = Number(o.hearts) || 3;
+    OPT.arena = ARENAS[o.arena] ? o.arena : 'gym';
+  }
 }
 function hostStartGame() {
   const o = NET.opts, seats = seatList(), db = NET.db;
@@ -6079,9 +6146,12 @@ function hostStartGame() {
   const startTeam = Math.random() < .5 ? 0 : 1, cand = roster.filter(r => r.team === startTeam);
   const game = { gid: Date.now().toString(36) + randId().slice(0, 3), roster, holder: pick(cand).i, opts: o, ball: SAVE.look.ball || 'bl_basic' };
   NET.evKeys = []; NET.sendT = 0; NET.host = true; NET.guest = false; NET.evSeq = 0; NET.snapQ = 0; NET.snapPending = false;
-  db.remove(RP('ev')); db.remove(RP('snap')); db.remove(RP('act'));
-  db.set(RP('game'), game);
+  db.remove(RP('ev')); db.remove(RP('snap')); db.remove(RP('act')); db.remove(RP('result'));
   startMatch(game);
+  const S0 = buildSnap();
+  db.set(RP('snap'), S0);
+  db.set(RP('game'), game);
+  sendPeers(JSON.stringify({ k: 'snap', S: S0 }), 'u');
   // friends' moves
   NET.gsubs = [];
   G.players.filter(p => p.remote).forEach(p => NET.gsubs.push(db.onValue(RP('in/' + p.seat), v => { if (v && Array.isArray(v)) { p.net = v; p.netAt = performance.now(); } })));
@@ -6103,6 +6173,8 @@ function guestGame(g) {
   NET.inGame = true; G.countdown = 99;   // wait for the host's clock
   const db = NET.db;
   NET.fbSnap = null; NET.subT = 0; NET.lastSnapMs = performance.now(); NET.staleShown = false;
+  const directNow = dcOpen(NET.dcU) && performance.now() - (NET.lastP2PMs || 0) < 1200;
+  if (!directNow) NET.fbSnap = db.onValue(RP('snap'), S2 => onSnap(S2));
   NET.gsubs.push(db.onValue(RP('result'), r => {
     if (!r || !G || r.g !== G.gid || G.over || !NET.guest) return;
     guestEvent(r.quit ? ['quit'] : ['end', r.w, r.bt, r.sts]);
@@ -6355,6 +6427,35 @@ function predTick(dt) {
   return true;
 }
 function applySnap(S) {
+  if (!S || !G || !Number.isFinite(S.ht)) return;
+  const rawP = Array.isArray(S.p) ? S.p : Object.values(S.p || {});
+  const cleanP = G.players.map((pl, idx) => {
+    const a = rawP[idx];
+    if (!Array.isArray(a)) return [pl.pos.x, pl.pos.z, pl.face, 0, 0, pl.hearts, pl.maxH, pl.out ? 1 : 0, 0, 0, 0, 0, 0, 0, 0, 0, pl.tp, 1, 0, 0];
+    return [
+      Number.isFinite(a[0]) ? a[0] : pl.pos.x,
+      Number.isFinite(a[1]) ? a[1] : pl.pos.z,
+      Number.isFinite(a[2]) ? a[2] : pl.face,
+      Number.isFinite(a[3]) ? a[3] : 0,
+      Number.isFinite(a[4]) ? a[4] : 0,
+      Number.isFinite(a[5]) ? a[5] : pl.hearts,
+      Number.isFinite(a[6]) ? a[6] : pl.maxH,
+      a[7] ? 1 : 0,
+      Number.isFinite(a[8]) ? a[8] : 0,
+      Number.isFinite(a[9]) ? a[9] : 0,
+      Number.isFinite(a[10]) ? a[10] : 0,
+      Number.isFinite(a[11]) ? a[11] : 0,
+      Number.isFinite(a[12]) ? a[12] : 0,
+      a[13] ? 1 : 0,
+      Number.isFinite(a[14]) ? a[14] : 0,
+      Math.max(0, a[15] | 0),
+      Number.isFinite(a[16]) ? a[16] : pl.tp,
+      Number.isFinite(a[17]) && a[17] > 0 ? a[17] : 1,
+      a[18] ? 1 : 0,
+      a[19] ? 1 : 0
+    ];
+  });
+  const firstSnap = !NET.snapB;
   const now = performance.now() / 1000, o = S.ht - now;
   // clock: the fastest-arriving update tells us how far the host's clock is ahead of ours
   if (NET.off == null || o > NET.off) NET.off = o;
@@ -6362,21 +6463,21 @@ function applySnap(S) {
   if (NET.lastHt != null && S.ht > NET.lastHt) NET.ivl = NET.ivl * .9 + Math.min(.3, S.ht - NET.lastHt) * .1;
   NET.lastHt = S.ht; NET.since = 0; NET.snapB = S; NET.lastSnapMs = performance.now();
   if (NET.staleShown) { NET.staleShown = false; smallToastL('다시 연결됐어요!'); }
-  NET.buf.push({ ht: S.ht, p: (S.p || []).map(a => [a[0], a[1], a[2], a[16], a[3], a[4], a[11] > 0 ? 1 : 0, a[7]]), b: S.b ? [S.b[1], S.b[2], S.b[3]] : null, bv: S.bv || null, bm: S.b ? S.b[0] : 0 });
+  NET.buf.push({ ht: S.ht, p: cleanP.map(a => [a[0], a[1], a[2], a[16], a[3], a[4], a[11] > 0 ? 1 : 0, a[7]]), b: S.b ? [S.b[1], S.b[2], S.b[3]] : null, bv: S.bv || null, bm: S.b ? S.b[0] : 0 });
   while (NET.buf.length > 2 && NET.buf[1].ht < S.ht - 1.5) NET.buf.shift();
   const me = G.me;
-  (S.p || []).forEach((a, k) => {
+  cleanP.forEach((a, k) => {
     const p = G.players[k]; if (!p) return;
-    const wasOut = p.out;
     p.hearts = a[5]; p.maxH = a[6]; p.out = !!a[7];
     p.invuln = a[8]; if (a[9] > p.throwT) p.throwT = a[9]; if (a[10] > p.catchT) p.catchT = a[10];
     p.boost = a[12]; p.shield = a[13]; p.poisonT = a[14]; p.poisonQ = new Array(a[15]).fill(1);
     p.spm = a[17]; p.moonBuff = !!a[18];
     if (a[19] && !p.stain) stainChar(p, 1e9); else if (!a[19] && p.stain) { p.R.g.remove(p.stain); p.stain = null; }
     if (p === me) {
-      if (a[16] !== p.tp) { p.tp = a[16]; p.pos.set(a[0], 0, a[1]); }
+      if (firstSnap || a[16] !== p.tp) { p.tp = a[16]; p.pos.set(a[0], 0, a[1]); constrain(p); }
       return;
     }
+    if (firstSnap) { p.pos.set(a[0], 0, a[1]); p.face = a[2]; }
     if (a[11] > p.rollT) p.rollT = a[11];
     p.vel.set(a[3], 0, a[4]);
   });
@@ -6577,7 +6678,7 @@ function loop(now) {
     if (G && !G.over && !(G.intro > 0)) { updateCamera(); updateLabels(); updateHUD(); }
   }
   if (G && G.cele) { updateCelebration(dt); fx.update(dt); }
-  if (G && (G.running || G.over)) renderer.render(scene, camera);
+  if (G && (G.running || G.cele)) renderer.render(scene, camera);
   entTick(dt);   // entrance light: runs every frame, also during the countdown, on every device
   if (G && G.running && !G.paused) qualityTick(dt);
   // preview
