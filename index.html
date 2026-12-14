@@ -7800,6 +7800,7 @@ function showBossSetPop(bk, card) {
   b1.onclick = () => {
     if (!all) { smallToast('아직 ' + (items.length - got) + '개를 더 모아야 해요'); return; }
     items.forEach(c => { tryLook[c.part] = c.id; SAVE.look[c.part] = c.id; });
+    if (bt && owns(bt[0])) { tryLook.title = bt[0]; SAVE.look.title = bt[0]; }   // 세트 칭호도 함께
     persist(); pop.classList.remove('on'); SFX.item(); renderTabs(); renderGrid(); setPreview(tryLook, null, pvModeFor()); smallToast(nm + ' 보스 세트를 입었어요!');
   };
   const b2 = document.createElement('button'); b2.className = 'btn gray'; b2.style.cssText = 'font-size:17px;padding:10px 12px;min-width:0;margin:4px'; b2.textContent = '닫기'; b2.onclick = () => pop.classList.remove('on');
@@ -7818,6 +7819,7 @@ function showSetPop(name, card) {
   const b1 = document.createElement('button'); b1.className = 'btn g'; b1.style.cssText = 'font-size:17px;padding:10px 12px;min-width:0;margin:4px'; b1.textContent = '세트 전체 입어보기';
   b1.onclick = () => {
     for (const k in per) { tryLook[k] = per[k]; if (owns(per[k])) SAVE.look[k] = per[k]; }
+    if (name === RICH && richFull(SAVE.look) && owns('tt_mars')) { tryLook.title = 'tt_mars'; SAVE.look.title = 'tt_mars'; }   // 억만장자 세트 칭호도 함께
     persist(); pop.classList.remove('on'); SFX.item();
     renderTabs(); renderGrid(); setPreview(tryLook, null, pvModeFor());
     smallToast(name + ' 세트를 입어 봤어요');
