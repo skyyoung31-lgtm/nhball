@@ -291,6 +291,7 @@ body.inGame #muteBtn{top:60px;left:auto;right:12px;padding:6px 10px;font-size:15
     <h3>경기장</h3><div class="row" data-g="arena"></div>
     <h3>컴퓨터 난이도</h3><div class="row" data-g="diff"></div>
     <h3 id="bossH">보스 선택</h3><div class="row" id="bossRow" data-g="boss"></div>
+    <div id="bossLockNote" style="display:none;font-size:20px;font-weight:700;color:#6a1b9a;background:#f3e5f5;border:3px dashed #ab47bc;border-radius:14px;padding:10px 14px;margin:8px auto 4px;max-width:600px;text-align:center;line-height:1.5"></div>
     <h3>우리 팀 색</h3><div class="row" data-g="team"></div>
   </div>
   <div class="row" style="margin-top:12px">
@@ -8614,6 +8615,12 @@ function bossCatOf(k) {
   if (BOSS_CAT_KEYS.newbossmode.includes(k)) return 'newbossmode';
   return 'bossmode';
 }
+// 잠긴 보스를 누르면 보스 선택 줄 바로 아래에 열리는 조건을 크게 보여 줘요
+function showBossLockNote(m) {
+  const e = $('bossLockNote'); if (!e) return;
+  e.textContent = m; e.style.display = 'block';
+  if (e.animate) e.animate([{ transform: 'scale(.92)' }, { transform: 'scale(1.04)' }, { transform: 'scale(1)' }], { duration: 260 });
+}
 function buildSetup() {
   if (BOSSES[OPT.diff] && !bossUnlocked(OPT.diff)) OPT.diff = 'boss';
   const bossMode = !!BOSSES[OPT.diff];
@@ -8629,6 +8636,7 @@ function buildSetup() {
   };
   const catTitle = { bossmode: '보스 선택', newbossmode: '뉴보스 선택', lastbossmode: '라스트보스 선택 (HP 20 · 최강)' }[curBossCat];
   $('bossH').style.display = $('bossRow').style.display = bossMode ? '' : 'none';
+  $('bossLockNote').style.display = 'none';
   $('bossH').innerHTML = catTitle + ' <span style="font-size:18px;color:#b8860b;margin-left:10px">' + TIX + '황금 보스 티켓 ' + (SAVE.admin ? '무제한' : (SAVE.tickets || 0) + '장') + '</span><div style="font-size:15px;color:#6b7a90">보스전 1번 = 티켓 1장 · 경기 끝 10% 확률 또는 상점 500점</div>';
   document.querySelectorAll('[data-g]').forEach(row => {
     const g = row.dataset.g; row.innerHTML = '';
@@ -8640,13 +8648,13 @@ function buildSetup() {
       const lockedB = g === 'boss' && !bossUnlocked(val);
       if (lockedB) { b.textContent = '🔒 ' + label; b.style.opacity = .5; }
       b.onclick = () => {
-        if (lockedB) { smallToast(bossLockMsg(val)); return; }
+        if (lockedB) { const m = bossLockMsg(val); smallToast(m); showBossLockNote(m); return; }
         if (g === 'diff') {
           if (isBossChip) {
             OPT.bossCat = val;
             const list = BOSS_CAT_KEYS[val];
             const unlocked = list.find(k => bossUnlocked(k));
-            if (!unlocked) { smallToast(bossLockMsg(list[0])); return; }
+            if (!unlocked) { const m = bossLockMsg(list[0]); smallToast(m); showBossLockNote(m); return; }
             OPT.diff = (OPT.lastBoss && list.includes(OPT.lastBoss) && bossUnlocked(OPT.lastBoss)) ? OPT.lastBoss : unlocked;
           } else OPT.diff = val;
         }
