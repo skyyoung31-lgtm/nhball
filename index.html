@@ -6180,6 +6180,10 @@ const CATCH_SLACK = .04;
 const GRACE = .25;   // 분신 공이 다른 기기 친구 앞에서 기다려 주는 시간 (이 값이 빠져 있어서 여럿이 할 때 유령·공허 분신 공이 닿으면 게임이 멈췄어요)
 // 친구 화면이 늦는 시간 (보낸 신호로 잰 편도 지연 x2 + 화면 보간)
 const netWait = p => clamp(2 * (p.netLag == null ? .04 : p.netLag) + .07, .1, .22);
+// v104: 친구가 버튼을 누를 때 자기 화면에 보이던 순간(seen)을 같이 보내고, 방장은 그 순간으로 잡기·구르기를 판정해요.
+// 늦게 '보인' 것은 봐주고 늦게 '누른' 것은 안 봐줘요. 누를 수 있는 시간은 혼자 할 때 + 앞뒤 CATCH_SLACK
+const holdFor = p => p.oldNet ? netWait(p) + CATCH_SLACK : clamp((p.viewLag == null ? .25 : p.viewLag) + .1, .15, .68);
+const seenIn = (seen, gr, win) => seen != null && gr - seen < win + CATCH_SLACK && seen <= gr + CATCH_SLACK;
 const moneyBoom = rep('moneyBoom', function (x, y, z) {   // every device sees and hears the cash-out
   try { SFX.kaching(); } catch (e) {}
   const pos = V(x, y, z);
@@ -6222,6 +6226,7 @@ function handPos(p) {
   const f = p.face, z2 = p.sz || 1, lx = -0.34 * z2, lz = 0.43 * z2, ly = 1.12 * z2;
   return V(p.pos.x + lx * Math.cos(f) + lz * Math.sin(f), ly, p.pos.z - lx * Math.sin(f) + lz * Math.cos(f));
 }
+const THR = 1.15;   // v104: 사람이 던지는 기본 공 속도 15% 빠르게
 const powerVal = p => 1 - Math.abs(((p.powT / 1.1) % 1) * 2 - 1);
 const PERFECT = 0.831, BLACK = 0.935;   // zones 1.3x wider
 function throwAt(p, target, power) {
@@ -6236,7 +6241,7 @@ function throwAt(p, target, power) {
   const perfect = !!kind;
   const isSai = (p.isBoss && p.bossKey === 'saitama') || p.setBonus === 'saitama';
   const saiMul = p.saitamaPow ? (kind === 'black' ? 1.65 : kind ? 1.45 : 1.35) : isSai ? (kind ? 1.35 : 1.25) : 1;
-  let sp = ghostFast(p, (p.human ? (kind === 'black' ? 36 * skPowMul(p, 'black') : kind === 'power' ? 26 * skPowMul(p, 'power') : 16 + power * 8) : D.ts * rnd(.92, 1.08) * (kind === 'black' ? 1.45 : kind ? 1.3 : 1) * (p.spaceSlashPow && kind ? (kind === 'black' ? 1 : .85) : 1)) * saiMul * (p.boost > 0 ? 1.3 : 1) * (p.isBoss && p.moonBuff ? 1.3 : 1));
+  let sp = ghostFast(p, (p.human ? (kind === 'black' ? 36 * THR * skPowMul(p, 'black') : kind === 'power' ? 26 * THR * skPowMul(p, 'power') : (16 + power * 8) * (isSai ? 1 : THR)) : D.ts * rnd(.92, 1.08) * (kind === 'black' ? 1.45 : kind ? 1.3 : 1) * (p.spaceSlashPow && kind ? (kind === 'black' ? 1 : .85) : 1)) * saiMul * (p.boost > 0 ? 1.3 : 1) * (p.isBoss && p.moonBuff ? 1.3 : 1));
   // 사이타마 펀치는 다른 캐릭터의 블랙홀슛보다 빠르게 (영역 전 43, 영역 후 진심 60)
   const saiPunch = !!kind && (isSai || !!p.saitamaPow);
   if (saiPunch) sp = p.saitamaPow ? SAI_FAST : 43;
@@ -8194,15 +8199,17 @@ function cloneTick(dt) {
       const d = c.pos.distanceTo(V(p.pos.x, 1.05 * p.sz, p.pos.z));
       if (!(c.grace && c.grace.p === p) && (d >= (c.chase ? .9 : .75) * p.sz || c.pos.y >= 2.2 * p.sz)) continue;
       touch = true;
-      if (p.human && p.rollT > ROLL_OK) { c.dodged = p; c.noHome = true; c.grace = null; say(p, ['t', '분신 공을 피했어요!'], ['s', p.name + ' 분신 공을 피했어요!']); break; }
-      const canCatch = p.human ? (G.t < p.catchUntil && G.t - p.catchStart < (c.kind === 'black' ? (c.money ? MONEY_CATCH : .1) : .15) * ((p.slow || 1) < 1 ? .6 : 1) * (p.catMul || 1)) : (c.plan && c.plan.p === p && c.plan.catch);
+      const cSeen = p.remote && !p.oldNet, cgr = c.grace && c.grace.p === p ? c.grace.t : G.t;
+      if (p.human && (cSeen ? p.rollT > 0 && seenIn(p.rollSeen, cgr, .1) : p.rollT > ROLL_OK)) { c.dodged = p; c.noHome = true; c.grace = null; say(p, ['t', '분신 공을 피했어요!'], ['s', p.name + ' 분신 공을 피했어요!']); break; }
+      const canCatch = cSeen ? (p.catchUntil > 0 && seenIn(p.catchSeen, cgr, (c.kind === 'black' ? (c.money ? MONEY_CATCH : .1) : .15) * ((p.slow || 1) < 1 ? .6 : 1) * (p.catMul || 1)))
+        : p.human ? (G.t < p.catchUntil && G.t - p.catchStart < (c.kind === 'black' ? (c.money ? MONEY_CATCH : .1) : .15) * ((p.slow || 1) < 1 ? .6 : 1) * (p.catMul || 1)) : (c.plan && c.plan.p === p && c.plan.catch);
       if (canCatch) {
         p.catchUntil = -1; p.st.catches++; SFX.catch(); if (p.ttIc) ttlFlash(p);
         if (p.human) say(p, ['t', '분신 공을 잡았어요!'], ['s', p.name + ' 분신 공을 잡았어요!']); else if (Math.random() < .5) cheer(p, '잡았다!');
         splitEnd(c.id, 'catch'); break;
       }
       // a friend on another device sees the ball a moment later: it waits in front of them for a moment
-      if (p.remote) { if (!c.grace) c.grace = { p, t: G.t }; if (c.grace.p === p && G.t - c.grace.t < GRACE) break; }
+      if (p.remote) { if (!c.grace) c.grace = { p, t: G.t }; if (c.grace.p === p && G.t - c.grace.t < (p.oldNet ? GRACE : holdFor(p))) break; }
       if (!NET.guest && richGuardReady(p)) { richGuardCatch(p, null, c.pos); splitEnd(c.id, 'catch'); break; }   // v95: 경호원
       c.grace = null; if (c.volley) c.volley.add(p);
       hitPlayer(p, { kind: c.kind, thrower: c.thrower, team: c.team, money: c.money, skin: c.skin, skinId: c.skinId, poison: c.poison, vel: c.vel.clone(), live: true });
@@ -10215,21 +10222,24 @@ function updateBall(dt) {
           }
           if (b.grace && b.grace.p === p) graceTouch = true;
           if (b.thrower && b.thrower.human && p === b.homeT && p.rollT > 0 && !p.human) { if (b.scarab && (b.scarabBent | 0) < (b.scarabMax || 1)) { b.scarabBent = (b.scarabBent | 0) + 1; b.dodged = null; b.scarabGrace = G.t + .22; b.vel.y = Math.max(b.vel.y, 2.4); smallToast('🏺 황금 스카라베 공이 꺾여서 재추적해요!'); continue; } b.dodged = p; b.homeT = null; b.homing = 0; b.noHome = true; if (!(b.plan && b.plan.perfect)) smallToast(p.name + '이(가) 마지막 순간에 굴러서 피했어요!'); continue; }
-          if (p.human && p.rollT > ROLL_OK + (b.money ? MONEY_ROLL : 0) && !(b.close && !(p.rollStart >= b.throwAt)) && !(b.grace && b.grace.p === p && G.t - b.grace.t > .1)) {   // rolled at just the right moment: dodges any ball, even a black hole shot
+          const useSeen = p.remote && !p.oldNet, gr = b.grace && b.grace.p === p ? b.grace.t : G.t;
+          if (p.human && (useSeen ? (p.rollT > 0 && !(b.close && !(p.rollSeen >= b.throwAt)) && seenIn(p.rollSeen, gr, .1 - (b.money ? MONEY_ROLL : 0)))
+            : (p.rollT > ROLL_OK + (b.money ? MONEY_ROLL : 0) && !(b.close && !(p.rollStart >= b.throwAt)) && !(b.grace && b.grace.p === p && G.t - b.grace.t > .1)))) {   // rolled at just the right moment: dodges any ball, even a black hole shot
             if (b.grace) { b.vel.copy(b.grace.vel); b.grace = null; }
             if (b.scarab && (b.scarabBent | 0) < (b.scarabMax || 1)) { b.scarabBent = (b.scarabBent | 0) + 1; b.dodged = null; b.scarabGrace = G.t + .22; b.homeT = p; b.homing = 16; b.noHome = false; b.vel.y = Math.max(b.vel.y, 2.4); say(p, ['s', '🏺 황금 스카라베 공이 꺾여서 다시 쫓아와요!'], 0); break; }
             b.dodged = p; b.homeT = null; b.homing = 0; b.noHome = true; say(p, ['t', '딱 맞춰 굴러서 피했어요!'], ['s', p.name + ' 딱 맞춰 굴러서 피했어요!']);
             for (let n = 0; n < 18; n++) fx.spawn(p.pos.clone().add(V(rnd(-.4, .4), rnd(.3, 1.4), rnd(-.4, .4))), V(rnd(-1, 1), rnd(.5, 1.5), rnd(-1, 1)), pick(['#ffffff', '#a8e6ff', '#ffe066']), .5, .1, 2, true, true);
             break;
           }
-          const canCatch = p.human ? (G.t < p.catchUntil && !(b.close && p.catchStart < b.throwAt) && (!b.kind || G.t - p.catchStart < (b.kind === 'black' ? (b.money ? MONEY_CATCH : .1) : .15) * ((p.slow || 1) < 1 ? .6 : 1) * (p.catMul || 1))) : (b.plan && b.plan.p === p && b.plan.catch);
+          const canCatch = useSeen ? (p.catchUntil > 0 && !(b.close && p.catchSeen < b.throwAt) && seenIn(p.catchSeen, gr, (b.kind === 'black' ? (b.money ? MONEY_CATCH : .1) : b.kind ? .15 : .22) * (b.kind && (p.slow || 1) < 1 ? .6 : 1) * (p.catMul || 1)))
+            : p.human ? (G.t < p.catchUntil && !(b.close && p.catchStart < b.throwAt) && (!b.kind || G.t - p.catchStart < (b.kind === 'black' ? (b.money ? MONEY_CATCH : .1) : .15) * ((p.slow || 1) < 1 ? .6 : 1) * (p.catMul || 1))) : (b.plan && b.plan.p === p && b.plan.catch);
           // 친구는 늦게 보이는 만큼만 뒤로 밀어요 (누를 수 있는 시간의 길이는 혼자 할 때와 거의 같게)
-          const onTime = !p.remote || p.catchStart >= (b.grace && b.grace.p === p ? b.grace.t : G.t) + netWait(p) - (b.kind === 'black' ? (b.money ? MONEY_CATCH : .1) : b.kind ? .15 : .22) - CATCH_SLACK;
+          const onTime = !p.remote || useSeen || p.catchStart >= (b.grace && b.grace.p === p ? b.grace.t : G.t) + netWait(p) - (b.kind === 'black' ? (b.money ? MONEY_CATCH : .1) : b.kind ? .15 : .22) - CATCH_SLACK;
           if (canCatch && onTime && b.gojo !== 'aka' && !b.spaceSlash) { catchBall(p); return; }
           if (canCatch) say(p, ['t', b.mahoSlash ? '☸️ 법진 공은 잡을 수 없어요!' : b.spaceSlash ? '👹 공간참은 잡을 수 없어요!' : '아카는 잡을 수 없어요!'], 0);
           // a friend on another device sees the ball a moment later, so the ball waits a moment
           // in front of them: a catch or roll pressed in that moment still counts
-          if (p.remote && !(b.grace && b.grace.p === p && G.t - b.grace.t >= netWait(p) + CATCH_SLACK)) {
+          if (p.remote && !(b.grace && b.grace.p === p && G.t - b.grace.t >= holdFor(p))) {
             if (!b.grace) b.grace = { p, t: G.t, vel: b.vel.clone() };
             if (b.grace.p === p) { graceTouch = true; break; }
           }
@@ -12154,7 +12164,7 @@ function guestGame(g) {
   saveRejoin({ tixGid: g.gid });
   NET.guest = true; NET.snapB = null; NET.since = 0; NET.sendT = 0; NET.prevHolder = null; NET.sentThrow = false; NET.pud = new Map(); NET.seenEv = new Set();
   NET.pred = null; NET.skipSfx = 0;
-  NET.buf = []; NET.off = null; NET.jit = .03; NET.ivl = .06; NET.lastQ = -1; NET.lastHt = null; NET.inPending = 0;
+  NET.buf = []; NET.viewT = null; NET.off = null; NET.jit = .03; NET.ivl = .06; NET.lastQ = -1; NET.lastHt = null; NET.inPending = 0;
   (NET.gsubs || []).forEach(u => u()); NET.gsubs = [];
   startMatch(g);
   NET.restoreUntil = performance.now() + 3000;
@@ -12236,21 +12246,26 @@ function sendPeers(str, ch) {
 /* ================= MULTIPLAYER: HOST SENDS ================= */
 const BMODE = ['held', 'throw', 'pass', 'loose', 'wait', 'none'], BKIND = [null, 'power', 'fire', 'black'];
 const r2 = v => Math.round(v * 100) / 100, r1 = v => Math.round(v * 10) / 10;
+function ballPosForSnap() {
+  const b = G.ball; if (!b.grace || !b.grace.vel || b.mode !== 'throw') return b.pos;
+  const e = G.t - b.grace.t, v = b.grace.vel;
+  return V(b.pos.x + v.x * e, Math.max(.2, b.pos.y + v.y * e - 3.5 * e * e), b.pos.z + v.z * e);
+}
 function ballVelForSnap() {
   const b = G.ball;
-  if (b.mode === 'throw' || b.mode === 'loose') return b.grace ? [0, 0, 0] : [r1(b.vel.x), r1(b.vel.y), r1(b.vel.z)];
+  if (b.mode === 'throw' || b.mode === 'loose') { const v = b.grace && b.grace.vel || b.vel; return [r1(v.x), r1(b.grace ? v.y - 7 * (G.t - b.grace.t) : v.y), r1(v.z)]; }
   if (b.mode === 'pass' && b.p0 && b.T) { const s = Math.min(1, (G.t - b.t0) / b.T); return [r1((b.p1.x - b.p0.x) / b.T), r1((b.p1.y - b.p0.y) / b.T + 4 * b.h * (1 - 2 * s) / b.T), r1((b.p1.z - b.p0.z) / b.T)]; }
   return 0;
 }
 function buildSnap() {
-  const b = G.ball;
+  const b = G.ball, bp = ballPosForSnap();
   return {
     g: G.gid, q: ++NET.snapQ, ht: +(performance.now() / 1000).toFixed(3), t: r2(G.t), tl: r1(G.timeLeft), cd: r2(G.countdown), it: r2(Math.max(0, G.intro || 0)),
     p: G.players.map(p => [r2(p.pos.x), r2(p.pos.z), r2(p.face), r1(p.vel.x), r1(p.vel.z), p.hearts, p.maxH, p.out ? 1 : 0,
       r2(Math.max(0, p.invuln)), r2(Math.max(0, p.throwT)), r2(Math.max(0, p.catchT)), r2(Math.max(0, p.rollT)), r1(Math.max(0, p.boost || 0)), p.shield > 0 ? 1 : 0,
       r1(p.poisonT || 0), (p.poisonQ || []).length, p.tp, r2((p.slow || 1) * (p.speedMul || 1) * (p.fullSpd || 1) * (1 + .15 * (p.wheelSpd || 0))), p.moonBuff ? 1 : 0, p.stain ? 1 : 0]),
     bv: ballVelForSnap(),
-    b: [Math.max(0, BMODE.indexOf(b.mode)), r2(b.pos.x), r2(b.pos.y), r2(b.pos.z), b.holder ? b.holder.i : -1, Math.max(0, BKIND.indexOf(b.kind || null)), b.poison ? 1 : 0,
+    b: [Math.max(0, BMODE.indexOf(b.mode)), r2(bp.x), r2(bp.y), r2(bp.z), b.holder ? b.holder.i : -1, Math.max(0, BKIND.indexOf(b.kind || null)), b.poison ? 1 : 0,
       r2(b.holder ? b.holder.holdT : 0), (b.showTrail && b.trail) || 0, b.perfect ? 1 : 0, b.team || 0, b.live ? 1 : 0, b.money ? 1 : 0, b.ghosty ? 1 : 0, b.fetch ? b.fetch.i + 1 : 0, b.gift ? 1 : 0, b.dragonBreath ? 1 : b.voidShot ? 2 : 0, b.fuga ? 1 : 0, b.goldM | 0, b.mahoSlash ? 1 : 0],
     d: (G.puddles || []).map(pd => [pd.id, r2(pd.mesh.position.x), r2(pd.mesh.position.z), r2(pd.mesh.material.opacity)]),
     mh: G.players.filter(p => p.maho).map(p => [p.i, p.mahoM && p.mahoM.owner ? p.mahoM.owner.i : -1, p.maxH, p.gone ? 1 : 0]),
@@ -12313,8 +12328,13 @@ function hostAction(a) {
   const lag = typeof a.ht === 'number' ? clamp(performance.now() / 1000 - a.ht, 0, .35) : 0;
   const b = G.ball;
   if (typeof a.ht === 'number') p.netLag = p.netLag == null ? lag : p.netLag * .8 + lag * .2;
+  const seenAgo = typeof a.vt === 'number' ? clamp(performance.now() / 1000 - a.vt, 0, .7) : null;
+  if (seenAgo != null) { p.viewLag = p.viewLag == null ? seenAgo : p.viewLag * .7 + seenAgo * .3; p.oldNet = false; }
+  else if (a.a === 'roll' || (a.a === 'main' && a.pw === undefined)) p.oldNet = true;   // 새로고침 안 한 친구: 예전 방식으로 판정
   if (a.a === 'main') {
+    const held0 = b.mode === 'held' && b.holder === p, c0 = p.catchStart;
     mainAction(p, a.pw, a.tg);
+    if (!held0 && p.catchStart !== c0) p.catchSeen = seenAgo == null ? null : G.t - seenAgo;
     if (lag && b.mode === 'throw' && b.thrower === p && b.throwAt === G.t) { b.pos.addScaledVector(b.vel, lag); b.pos.y -= 3.5 * lag * lag; b.vel.y -= 7 * lag; }
     return;
   }
@@ -12324,7 +12344,7 @@ function hostAction(a) {
     if (lag && b.mode === 'pass' && b.thrower === p) b.t0 -= Math.min(lag, b.T * .5);
     return;
   }
-  else if (a.a === 'roll') { if (!(G.countdown > 0)) rollAction(p); }
+  else if (a.a === 'roll') { if (!(G.countdown > 0)) { const r0 = p.rollStart; rollAction(p); if (p.rollStart !== r0) p.rollSeen = seenAgo == null ? null : G.t - seenAgo; } }
   else if (a.a === 'cheer') cheer(p, String(a.c || '').slice(0, 20));
   else if (a.a === 'skip') { if (G.intro > 0) G.intro = .001; }
 }
@@ -12344,11 +12364,11 @@ function guestAction(kind, c) {
       return;
     }
     if (me.out || me.catchCD > 0) return;
-    me.catchCD = 1; me.catchT = .3; push({ a: 'main', ht: hostNow() });
+    me.catchCD = 1; me.catchT = .3; push({ a: 'main', ht: hostNow(), vt: viewNow() });
   } else if (kind === 'roll') {
     if (G.countdown > 0 || G.intro > 0 || me.rollCD > 0 || me.rollT > 0) return;
     const d = me.vel.clone(); d.y = 0; if (d.length() < .1) d.set(Math.sin(me.face), 0, Math.cos(me.face));
-    me.rollDir = d.normalize(); me.rollT = .3; me.rollCD = (me.blinkRoll ? 1.5 : 3) * (me.rollCDMul || 1) * (me.starRoll || 1); push({ a: 'roll' });
+    me.rollDir = d.normalize(); me.rollT = .3; me.rollCD = (me.blinkRoll ? 1.5 : 3) * (me.rollCDMul || 1) * (me.starRoll || 1); push({ a: 'roll', vt: viewNow() });
   } else if (kind === 'pass') {
     if (!holding || NET.sentThrow) return;
     const mates = G.players.filter(q => q.team === me.team && q !== me); if (!mates.length) return;
@@ -12360,12 +12380,13 @@ function guestAction(kind, c) {
   else if (kind === 'skip') push({ a: 'skip' });
 }
 // the host's clock, as seen from this device
+const viewNow = () => +(NET.viewT != null ? NET.viewT : performance.now() / 1000 + (NET.off || 0)).toFixed(3);   // 지금 이 화면이 보여주는 방장 시각
 const hostNow = () => +(performance.now() / 1000 + (NET.off || 0)).toFixed(3);
 // my own throw: the ball leaves my hand at once, with the same math the host uses
 function predictThrow(me, target, power) {
   const kind = power >= BLACK ? 'black' : power >= PERFECT ? 'power' : null;
   if (me.saitamaPow && kind) return;   // 진심 펀치는 예고가 있어서 미리 그리지 않아요
-  const sp = ghostFast(me, (kind === 'black' ? 36 * skPowMul(me, 'black') : kind === 'power' ? 26 * skPowMul(me, 'power') : 16 + power * 8) * (me.boost > 0 ? 1.3 : 1)) * (me.thrMul || 1);
+  const sp = ghostFast(me, (kind === 'black' ? 36 * THR * skPowMul(me, 'black') : kind === 'power' ? 26 * THR * skPowMul(me, 'power') : (16 + power * 8) * (me.setBonus === 'saitama' ? 1 : THR)) * (me.boost > 0 ? 1.3 : 1)) * (me.thrMul || 1);
   const start = handPos(me); start.y = 1.4;
   const tt = start.distanceTo(target.pos) / sp;
   const aim = target.pos.clone().addScaledVector(target.vel, tt * .8); aim.y = 1.05 * (target.sz || 1);
@@ -12554,6 +12575,7 @@ function guestTick(dt) {
   if (NET.hostAway && quiet > 600 && (!NET.staleShown || performance.now() - NET.awayToastAt > 3000)) { NET.staleShown = true; NET.awayToastAt = performance.now(); toastL('⏸ 방장 화면이 꺼졌어요. 방장이 게임으로 돌아오면 이어져요', 3.2); }
   else if (!NET.hostAway && quiet > 3000 && !NET.staleShown) { NET.staleShown = true; toastL('연결이 잠깐 끊겼어요. 다시 연결하는 중...', 2.5); }
   const renderT = performance.now() / 1000 + (NET.off || 0) - (NET.ivl + Math.min(direct ? .2 : .45, NET.jit * 2.5) + .02);
+  NET.viewT = renderT;
   const buf = NET.buf; let A = null, Bs = null, k = 0;
   if (buf.length) {
     while (k < buf.length - 1 && buf[k + 1].ht <= renderT) k++;
