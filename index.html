@@ -1614,7 +1614,7 @@ const DEFAULT_LOOK = {ball:'bl_basic',title:'tt_none',hair:'hs_short',hairColor:
 const XM_SETS = { boy: '산타 보이', girl: '산타 걸' }, XM_ITEMS = { boy: [], girl: [] };
 [
   ['boy', 'hair', 'xb_hair', '눈송이 은빛 머리', { st: 'xsanta', hc: '#8f9fc4', sw: 'linear-gradient(#ffffff,#a9b8d8)' }],
-  ['boy', 'eyeShape', 'xb_eyes', '전나무빛 또렷한 눈', { seteye: 'xfrost', sw: 'radial-gradient(circle at 40% 35%,#fff 0 14%,#2fb36d 16% 45%,#0c4a2e 50%)' }],
+  ['boy', 'eyeShape', 'xb_eyes', '전나무빛 또렷한 눈', { seteye: 'xfrost', xnose: 'boy', sw: 'radial-gradient(circle at 40% 35%,#fff 0 14%,#2fb36d 16% 45%,#0c4a2e 50%)' }],
   ['boy', 'headAcc', 'xb_hat', '산타 모자', { kind: 'xmashat', sw: 'linear-gradient(#c8102e 62%,#fff 62%)' }],
   ['boy', 'top', 'xb_top', '산타 롱코트', { tex: 'xmasboy', long: true, xslv: '#b30f28', xcoat: true, sw: 'linear-gradient(90deg,#c8102e 40%,#fff 40% 60%,#c8102e 60%)' }],
   ['boy', 'bottom', 'xb_bottom', '빨간 산타 바지', { tex: 'xmaspants', long: true, sw: '#a50c24' }],
@@ -1624,7 +1624,7 @@ const XM_SETS = { boy: '산타 보이', girl: '산타 걸' }, XM_ITEMS = { boy: 
   ['boy', 'back', 'xb_sack', '산타의 선물 자루', { kind: 'xmassack', sw: 'radial-gradient(#ffd23f 0 22%,#a8713c 25%)' }],
   ['boy', 'aura', 'xb_aura', '포근한 함박눈', { c: '#ffffff', fx: 'xmas', rate: 1.0, size: .07, sw: 'radial-gradient(#ffffff,#dfe9ff,#9db4dc)' }],
   ['girl', 'hair', 'xg_hair', '코코아빛 긴 머리', { st: 'lh', lh: 'lh_xmas', hc: '#6b3f2a', xstreak: true, sw: 'linear-gradient(#6b3f2a,#d09a68)' }],
-  ['girl', 'eyeShape', 'xg_eyes', '촛불빛 반짝 눈', { pretty: { iris: ['#5a2414', '#c06a34', '#ffe2ae'], shadow: '#ffc8b8', hl: 'star', lash: 'wing', glitter: true, lip: '#d8364a' }, sw: 'radial-gradient(circle at 40% 35%,#fff 0 14%,#c06a34 16% 55%,#5a2414 57%)' }],
+  ['girl', 'eyeShape', 'xg_eyes', '촛불빛 반짝 눈', { xnose: 'girl', pretty: { iris: ['#5a2414', '#c06a34', '#ffe2ae'], shadow: '#ffc8b8', hl: 'star', lash: 'wing', glitter: true, lip: '#d8364a' }, sw: 'radial-gradient(circle at 40% 35%,#fff 0 14%,#c06a34 16% 55%,#5a2414 57%)' }],
   ['girl', 'headAcc', 'xg_hat', '눈꽃 산타 모자', { kind: 'xmashat', girl: true, sw: 'linear-gradient(#c8102e 62%,#fff 62%)' }],
   ['girl', 'top', 'xg_top', '산타 벨벳 드레스', { tex: 'xmasgirl', long: true, xslv: '#b30f28', sw: 'linear-gradient(#fff 25%,#c8102e 25%)' }],
   ['girl', 'bottom', 'xg_bottom', '산타 벨벳 치마', { tex: 'xmasskirt', skirt: true, xskirt: true, tights: '#e8e4ea', frill: '#e6eaf4', sock: '#e8e4ea', sw: 'linear-gradient(#c8102e 68%,#fff 68%)' }],
@@ -2832,10 +2832,19 @@ function drawFace(L, teamHex) {
   const PEm = vOf(L.eyeShape).pretty;
   if (CHB) { x.fillStyle = 'rgba(255,120,150,.5)'; el(cx - 40, 180, 14, 7.5); el(cx + 40, 180, 14, 7.5); }
   else if (PEm) { x.fillStyle = 'rgba(255,110,150,.35)'; el(cx - 54, 166, 17, 9); el(cx + 54, 166, 17, 9); x.strokeStyle = 'rgba(255,255,255,.8)'; x.lineWidth = 1.5; [-1, 1].forEach(sd => [0, 1, 2].forEach(k => { x.beginPath(); x.moveTo(cx + sd * (46 + k * 6), 168); x.lineTo(cx + sd * (49 + k * 6), 162); x.stroke(); })); }
+  // v118: 산타 세트의 그린 코 (공 모양 코 대신 옅은 그림자와 작은 하이라이트)
+  const XN = vOf(L.eyeShape).xnose;
+  if (XN) {
+    x.save(); x.globalAlpha = 1; x.lineCap = 'round'; x.lineJoin = 'round'; const ny = XN === 'boy' ? 161 : 164, g = x.createRadialGradient(cx + 1, ny + 1, .5, cx + 1, ny + 1, 8); g.addColorStop(0, 'rgba(226,140,112,.42)'); g.addColorStop(1, 'rgba(226,140,112,0)'); x.fillStyle = g; x.beginPath(); x.ellipse(cx + 1, ny + 1, 8, 5, 0, 0, PI * 2); x.fill();
+    if (XN === 'boy') { x.strokeStyle = '#c98a72'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(cx + 2.4, ny - 3.6); x.quadraticCurveTo(cx + 3.4, ny - .8, cx + 3.6, ny + 1); x.quadraticCurveTo(cx + 2, ny + 2.6, cx - .6, ny + 2.2); x.stroke(); x.fillStyle = 'rgba(255,255,255,.75)'; x.beginPath(); x.ellipse(cx - .8, ny - 2.6, 1.1, 2.3, .1, 0, PI * 2); x.fill(); }
+    else { x.strokeStyle = '#d08a78'; x.lineWidth = 1.7; x.beginPath(); x.moveTo(cx - 2.6, ny + 1); x.quadraticCurveTo(cx, ny + 3, cx + 2.6, ny + 1); x.stroke(); x.fillStyle = 'rgba(255,255,255,.85)'; x.beginPath(); x.ellipse(cx, ny - 2.2, 1.5, 1.2, 0, 0, PI * 2); x.fill(); }
+    x.restore();
+  }
   // mouth
   x.globalAlpha = 1;
   x.strokeStyle = PEm ? PEm.lip : ink; x.lineWidth = 3.2;
   if (L._mood) moodMouth(x, cx, L._mood, ink);
+  else if (XN === 'girl') { x.lineCap = 'round'; x.strokeStyle = '#a83a48'; x.lineWidth = 2.6; x.beginPath(); x.moveTo(cx - 8, 180); x.quadraticCurveTo(cx, 187.5, cx + 8, 180); x.stroke(); x.fillStyle = 'rgba(232,90,110,.5)'; x.beginPath(); x.ellipse(cx, 187.6, 4, 1.5, 0, 0, PI * 2); x.fill(); }
   else if (vOf(L.eyeShape).seteye === 'saitama' || vOf(L.eyeShape).seteye === 'saitama_serious') {
   } else if ((vOf(L.eyeShape).seteye === 'sukuna' || vOf(L.eyeShape).seteye === 'sukuna2')) {
     // v17: wide toothy grin from the reference portrait (smirk: right corner a little higher, two small fangs)
@@ -4446,7 +4455,7 @@ if (nk.kind === 'gojocollar') {
         }
       });
     }
-    if (!isGhost && !isMask && vOf(L.eyeShape).seteye !== 'sukuna' && vOf(L.eyeShape).seteye !== 'sukuna2' && vOf(L.eyeShape).seteye !== 'gojo' && vOf(L.eyeShape).seteye !== 'saitama' && vOf(L.eyeShape).seteye !== 'saitama_serious' && haKind !== 'heromask' && haKind !== 'wolfears' && haKind !== 'nightcat') {
+    if (!isGhost && !isMask && vOf(L.eyeShape).seteye !== 'sukuna' && vOf(L.eyeShape).seteye !== 'sukuna2' && vOf(L.eyeShape).seteye !== 'gojo' && vOf(L.eyeShape).seteye !== 'saitama' && vOf(L.eyeShape).seteye !== 'saitama_serious' && !vOf(L.eyeShape).xnose && haKind !== 'heromask' && haKind !== 'wolfears' && haKind !== 'nightcat') {
       const nose = M(geo('sd_nose', () => new T.SphereGeometry(0.03, 8, 6)), skinM);
       nose.scale.set(1.05, 0.80, 0.82);
       nose.position.set(0, -0.140, 0.388);
@@ -5789,6 +5798,15 @@ function floorDeco(x, theme, X, Z, s) {
   x.save(); x.beginPath(); x.rect(x0, y0, w, h); x.clip();
   const dots = (n, cols, r0, r1) => { for (let i = 0; i < n; i++) { x.fillStyle = cols[i % cols.length]; x.beginPath(); x.arc(x0 + rr(0, w), y0 + rr(0, h), rr(r0, r1), 0, PI * 2); x.fill(); } };
   const planks = (ph, dark, light) => { for (let y = 0, r = 0; y < h; y += ph, r++) for (let px = -(r % 3) * 50; px < w; px += 150) { x.fillStyle = Math.random() < .5 ? `rgba(${dark},${rr(.02, .11)})` : `rgba(${light},${rr(.02, .13)})`; x.fillRect(x0 + px, y0 + y, 150, ph); x.strokeStyle = `rgba(${dark},.2)`; x.lineWidth = 1; x.strokeRect(x0 + px, y0 + y, 150, ph); } };
+  if (theme === 'merry') {
+    for (let i = 0; i < 2600; i++) { x.fillStyle = i % 2 ? 'rgba(255,255,255,.16)' : 'rgba(150,110,60,.09)'; x.fillRect(x0 + rr(0, w), y0 + rr(0, h), 5, 2); }
+    // 뜨개 무늬: 테두리에 트리와 눈꽃
+    const band = 30, tr = (cx, cy, k) => { x.fillStyle = '#1f7a4a'; [[0, 7, 0], [-6, 10, 5], [-10, 12, 10]].forEach((_, q) => { x.beginPath(); x.moveTo(cx, cy - 11 * k + q * 5 * k); x.lineTo(cx + (5 + q * 2.5) * k, cy - 2 * k + q * 5 * k); x.lineTo(cx - (5 + q * 2.5) * k, cy - 2 * k + q * 5 * k); x.fill(); }); x.fillStyle = '#e0a92c'; x.beginPath(); x.arc(cx, cy - 11 * k, 2.4 * k, 0, 7); x.fill(); };
+    const fl = (cx, cy, R2, col, lw) => { x.strokeStyle = col; x.lineWidth = lw; x.lineCap = 'round'; for (let q = 0; q < 6; q++) { const a = PI / 6 + q * PI / 3; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a) * R2, cy + Math.sin(a) * R2); [.45, .7].forEach(t => [-1, 1].forEach(s1 => { const bx = cx + Math.cos(a) * R2 * t, by = cy + Math.sin(a) * R2 * t; x.moveTo(bx, by); x.lineTo(bx + Math.cos(a + s1 * .95) * R2 * .26, by + Math.sin(a + s1 * .95) * R2 * .26); })); x.stroke(); } };
+    x.strokeStyle = 'rgba(184,30,50,.85)'; x.lineWidth = 4; x.strokeRect(x0 + 8, y0 + 8, w - 16, h - 16); x.strokeRect(x0 + 8 + band, y0 + 8 + band, w - 16 - band * 2, h - 16 - band * 2);
+    for (let i = 0; i < 19; i++) { const cx = x0 + 23 + i * (w - 46) / 18; [y0 + 23, y0 + h - 23].forEach(cy => i % 2 ? fl(cx, cy, 10, '#b81e32', 2.4) : tr(cx, cy + 2, .95)); } for (let i = 1; i < 10; i++) { const cy = y0 + 23 + i * (h - 46) / 10; [x0 + 23, x0 + w - 23].forEach(cx => i % 2 ? fl(cx, cy, 10, '#b81e32', 2.4) : tr(cx, cy + 2, .95)); }
+    [[-6.6, -2.4, 36], [-6.6, 2.4, 36], [6.6, -2.4, 36], [6.6, 2.4, 36], [-4, 0, 24], [4, 0, 24]].forEach(([a, b, r]) => fl(X(a), Z(b), r, 'rgba(184,30,50,.3)', 4)); fl(X(0), Z(0), 1.35 * s, 'rgba(224,169,44,.95)', 5);
+  }
   if (theme === 'gym') planks(17, '120,66,16', '255,240,205');
   if (theme === 'water') planks(21, '84,46,16', '255,226,176');
   if (theme === 'classroom') planks(21, '48,24,8', '255,220,170');
@@ -5829,13 +5847,13 @@ function arenaExtras(a, theme) {
     const tx = canvasTex(4, 256, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, sky[0]); g.addColorStop(.72, sky[1]); g.addColorStop(1, sky[1]); x.fillStyle = g; x.fillRect(0, 0, w, h); }, 'sky99_' + theme);
     const m = new T.Mesh(new T.CylinderGeometry(88, 88, 90, 28, 1, true), new T.MeshBasicMaterial({ map: tx, side: T.BackSide, fog: false, depthWrite: false })); m.position.y = 20; m.renderOrder = -10; a.add(m);
   }
-  if (LITE || !['gym', 'field', 'beach', 'water', 'stadium', 'snow', 'candy', 'roof'].includes(theme)) return;
-  const spots = []; for (let i = 0; i < 7; i++) [-1, 1].forEach(q => spots.push([q * 14.1, -8.6 + i * 1.55, q > 0 ? -PI / 2 : PI / 2]));
-  if (theme !== 'stadium') for (let i = 0; i < 12; i++) spots.push([-9.9 + i * 1.8, -9.35, 0]);
+  if (LITE || !['merry', 'gym', 'field', 'beach', 'water', 'stadium', 'snow', 'candy', 'roof'].includes(theme)) return;
+  const spots = []; for (let i = 0; i < 7; i++) [-1, 1].forEach(q => spots.push([q * (theme === 'merry' ? 14.85 : 14.1), -8.6 + i * 1.55, q > 0 ? -PI / 2 : PI / 2]));
+  if (theme !== 'stadium') for (let i = 0; i < 12; i++) spots.push([-9.9 + i * 1.8, theme === 'merry' ? -10.1 : -9.35, 0]);
   const n = spots.length, mk = (g, c) => { const m = new T.InstancedMesh(g, new T.MeshLambertMaterial({ color: '#ffffff' }), n); m.frustumCulled = false; for (let i = 0; i < n; i++) m.setColorAt(i, new T.Color(c(i))); a.add(m); return m; };
   const teamCol = i => spots[i][0] < 0 ? TEAMC[OPT.team] : spots[i][0] > 0 ? TEAMC[OPT.team === 'blue' ? 'red' : 'blue'] : '#ffb21e';
   const hairs = ['#3a2a24', '#5b3a24', '#22222c', '#8a5a34', '#4a3428'];
-  const body = mk(new T.CylinderGeometry(.2, .3, .55, 10), teamCol), head = mk(new T.SphereGeometry(.33, 12, 9), () => '#e8bd98'), hair = mk(new T.SphereGeometry(.355, 12, 7, 0, PI * 2, 0, PI * .52), i => hairs[i * 7 % 5]);
+  const body = mk(new T.CylinderGeometry(.2, .3, .55, 10), teamCol), head = mk(new T.SphereGeometry(.33, 12, 9), () => '#e8bd98'), hair = mk(new T.SphereGeometry(.355, 12, 7, 0, PI * 2, 0, PI * .52), i => theme === 'merry' ? ['#c4182f', '#c4182f', '#1f8a50', '#e9eef8'][i % 4] : hairs[i * 7 % 5]);
   const O = new T.Object3D(); let acc = 1;
   const pose = t => { for (let i = 0; i < n; i++) { const [x, z, r] = spots[i], j = Math.max(0, Math.sin(t * 5 + i * 1.9)) * .16; O.rotation.set(0, r, 0);
     O.position.set(x, .28 + j, z); O.updateMatrix(); body.setMatrixAt(i, O.matrix); O.position.y = .82 + j; O.updateMatrix(); head.setMatrixAt(i, O.matrix); O.position.y = .87 + j; O.rotation.x = -.16; O.updateMatrix(); hair.setMatrixAt(i, O.matrix); }
@@ -5848,9 +5866,14 @@ function floorTex(theme) {
   const nL = OPT.team === 'blue' ? '파랑 팀' : '빨강 팀', nR = OPT.team === 'blue' ? '빨강 팀' : '파랑 팀';
   return canvasTex(1024, 683, (x, w, h) => {
     const s = w / 30; const X = v => (v + 15) * s, Z = v => (v + 10) * s;
-    const base = { xmas: '#a8a4b4', classroom: '#9a6a3e', halloween: '#3a2a48', icepalace: '#5a9fcb', pyramid: '#d8b46c', timelab: '#1c2238', skytemple: '#3a6a8a', voidrealm: '#12081f', shrine: '#2b0910', gym: '#d9a868', field: '#5bb84a', beach: '#d9b46e', space: '#25204a', water: '#b5814a', stadium: '#3f9e45', roof: '#8e97a4', lava: '#3b2f2f', snow: '#b9d8ea', candy: '#f3a6c8', tower: '#b8a67e' }[theme];
+    const base = { merry: '#c08a58', xmas: '#a8a4b4', classroom: '#9a6a3e', halloween: '#3a2a48', icepalace: '#5a9fcb', pyramid: '#d8b46c', timelab: '#1c2238', skytemple: '#3a6a8a', voidrealm: '#12081f', shrine: '#2b0910', gym: '#d9a868', field: '#5bb84a', beach: '#d9b46e', space: '#25204a', water: '#b5814a', stadium: '#3f9e45', roof: '#8e97a4', lava: '#3b2f2f', snow: '#b9d8ea', candy: '#f3a6c8', tower: '#b8a67e' }[theme];
     x.fillStyle = base; x.fillRect(0, 0, w, h);
     if (theme === 'classroom') { x.strokeStyle = 'rgba(40,20,5,.4)'; x.lineWidth = 2; for (let y = 0; y < h; y += 26) { x.beginPath(); x.moveTo(0, y); x.lineTo(w, y); x.stroke(); for (let xx = (y / 26 % 2) * 60; xx < w; xx += 120) { x.beginPath(); x.moveTo(xx, y); x.lineTo(xx, y + 26); x.stroke(); } } x.fillStyle = 'rgba(30,40,90,.35)'; x.fillRect(0, 0, w, h); }
+    if (theme === 'merry') {
+      for (let y = 0, q = 0; y < h; y += 30, q++) for (let px = -(q % 3) * 60; px < w; px += 180) { x.fillStyle = `rgba(${Math.random() < .5 ? '90,45,15' : '255,215,160'},${.04 + Math.random() * .12})`; x.fillRect(px, y, 180, 30); x.strokeStyle = 'rgba(90,48,18,.35)'; x.lineWidth = 1.5; x.strokeRect(px, y, 180, 30); }
+      // 러그: 니트 무늬 테두리와 술
+      const rx = X(-12.75), ry = Z(-8.35), rw = X(12.75) - rx, rh = Z(8.35) - ry; x.fillStyle = '#efe0c4'; for (let i = 0; i < rh; i += 9) { x.fillRect(rx - 11, ry + i, 12, 4); x.fillRect(rx + rw - 1, ry + i, 12, 4); } x.fillStyle = '#a81c30'; x.fillRect(rx, ry, rw, rh); x.fillStyle = '#efe3cc'; x.fillRect(rx + 9, ry + 9, rw - 18, rh - 18);
+    }
     if (theme === 'gym') { x.strokeStyle = 'rgba(120,70,20,.25)'; x.lineWidth = 2; for (let y = 0; y < h; y += 22) { x.beginPath(); x.moveTo(0, y); x.lineTo(w, y); x.stroke(); } }
     if (theme === 'field') { for (let i = 0; i < 15; i++) { x.fillStyle = i % 2 ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.04)'; x.fillRect(i * w / 15, 0, w / 15, h); } }
     if (theme === 'beach') { for (let i = 0; i < 900; i++) { x.fillStyle = Math.random() < .6 ? 'rgba(150,105,50,.25)' : 'rgba(255,240,200,.18)'; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }
@@ -5866,11 +5889,11 @@ function floorTex(theme) {
     x.fillStyle = rgba(cR, .2); x.fillRect(X(-12.2), Z(-7.8), X(0) - X(-12.2), Z(7.8) - Z(-7.8));
     x.fillStyle = rgba(cL, .2); x.fillRect(X(0), Z(-7.8), X(12.2) - X(0), Z(7.8) - Z(-7.8));
     // courts
-    x.fillStyle = { xmas: '#b5b1c4', classroom: '#a8784a', halloween: '#4a3658', icepalace: '#8ec6e6', pyramid: '#e8c77b', timelab: '#262f4d', skytemple: '#5a94b8', voidrealm: '#1f0e36', shrine: '#45121c', gym: '#e8bf84', field: '#6ccf58', beach: '#e3c283', space: '#332b66', water: '#c9955a', stadium: '#4cb552', roof: '#a7b0bd', lava: '#4d3c38', snow: '#cfe7f5', candy: '#f8c3da', tower: '#d8c8a0' }[theme]; x.fillRect(X(-10), Z(-6), X(10) - X(-10), Z(6) - Z(-6));
+    x.fillStyle = { merry: '#eadabd', xmas: '#b5b1c4', classroom: '#a8784a', halloween: '#4a3658', icepalace: '#8ec6e6', pyramid: '#e8c77b', timelab: '#262f4d', skytemple: '#5a94b8', voidrealm: '#1f0e36', shrine: '#45121c', gym: '#e8bf84', field: '#6ccf58', beach: '#e3c283', space: '#332b66', water: '#c9955a', stadium: '#4cb552', roof: '#a7b0bd', lava: '#4d3c38', snow: '#cfe7f5', candy: '#f8c3da', tower: '#d8c8a0' }[theme]; x.fillRect(X(-10), Z(-6), X(10) - X(-10), Z(6) - Z(-6));
     x.fillStyle = rgba(cL, .13); x.fillRect(X(-10), Z(-6), X(0) - X(-10), Z(6) - Z(-6));
     x.fillStyle = rgba(cR, .13); x.fillRect(X(0), Z(-6), X(10) - X(0), Z(6) - Z(-6));
     floorDeco(x, theme, X, Z, s);
-    x.strokeStyle = { halloween: '#ffb347', space: '#a99cff', lava: '#ffb74d', snow: '#3d7cc2', icepalace: '#0f3f86', roof: '#ffe066' }[theme] || '#ffffff'; x.lineWidth = 7; x.strokeRect(X(-10), Z(-6), X(10) - X(-10), Z(6) - Z(-6));
+    x.strokeStyle = { merry: '#1f7a4a', halloween: '#ffb347', space: '#a99cff', lava: '#ffb74d', snow: '#3d7cc2', icepalace: '#0f3f86', roof: '#ffe066' }[theme] || '#ffffff'; x.lineWidth = 7; x.strokeRect(X(-10), Z(-6), X(10) - X(-10), Z(6) - Z(-6));
     x.beginPath(); x.moveTo(X(0), Z(-6)); x.lineTo(X(0), Z(6)); x.stroke();
     x.beginPath(); x.arc(X(0), Z(0), 1.6 * s, 0, PI * 2); x.stroke();
     x.lineWidth = 6; x.strokeStyle = cR; x.beginPath(); x.moveTo(X(0), Z(-7.8)); x.lineTo(X(-12.2), Z(-7.8)); x.lineTo(X(-12.2), Z(7.8)); x.lineTo(X(0), Z(7.8)); x.stroke();
@@ -5880,8 +5903,81 @@ function floorTex(theme) {
     x.fillStyle = cL; x.fillText(nL + ' 수비 구역', X(6.5), Z(-6.95)); x.save(); x.translate(X(11.1), Z(0)); x.rotate(PI / 2); x.fillText(nL + ' 수비 구역', 0, 0); x.restore();
   }, 'floor_' + theme + '_' + OPT.team);
 }
+// ================= v118 경기장 · 메리 크리스마스 거실: 벽난로가 타는 따뜻한 거실. 러그 둘레를 장난감 기차가 돌고, 창밖으로 산타 썰매가 지나가요 =================
+function merryArena(a, floor, outer) {
+  hemi.intensity = .72; hemi.color.set('#ffeeda'); sun.intensity = .58; sun.color.set('#ffdfb4'); floor.material.color.set('#f2ece4'); outer.material.color.set('#b57a48');
+  // 같은 색끼리 하나로 합쳐서 그려요 (느린 패드에서도 가볍게)
+  const own = g => { (a.userData.own = a.userData.own || []).push(g); return g; };   // 다음 경기장을 만들 때 지울 것들
+  const bag = {}, M4 = new T.Matrix4(), Q = new T.Quaternion(), put = (g, c, x, y, z, o) => { o = o || {}; Q.setFromEuler(new T.Euler(o.rx || 0, o.ry || 0, o.rz || 0)); const s = o.s || 1, q = (g === SP && Math.max(o.sx || 0, o.s || 0) > .4 ? SB : g).clone(); q.applyMatrix4(M4.compose(V(x, y, z), Q, V((o.sx || 1) * s, (o.sy || 1) * s, (o.sz || 1) * s))); const k = c + (o.lit ? '!' : ''); (bag[k] = bag[k] || []).push(q); };
+  const flush = par => { for (const k in bag) { const lit = k.endsWith('!'), c = lit ? k.slice(0, -1) : k; par.add(new T.Mesh(own(joinGeo(bag[k])), lit ? new T.MeshBasicMaterial({ color: c }) : tm(c))); delete bag[k]; } };
+  const BX = new T.BoxGeometry(1, 1, 1), SP = new T.SphereGeometry(1, 7, 5), SB = new T.SphereGeometry(1, 14, 10), SL = new T.IcosahedronGeometry(1, 0), CY = new T.CylinderGeometry(1, 1, 1, 9), CN = new T.ConeGeometry(1, 1, 12), HR = new T.CylinderGeometry(1, 1, 1, 3, 1), TR = new T.TorusGeometry(1, .26, 5, 12), SNOW = '#e9eef8';
+  const bow = (x, y, z, s, c) => { [-1, 1].forEach(q => put(SP, c, x + q * .19 * s, y, z, { sx: .22 * s, sy: .14 * s, sz: .1 * s, rz: q * .4 })); put(SP, '#e0a92c', x, y, z + .04, { s: .08 * s }); };
+  const gift = (x, y, z, s, c, r, ry) => { put(BX, c, x, y + .4 * s, z, { sx: s, sy: .8 * s, sz: s, ry }); put(BX, r, x, y + .41 * s, z, { sx: 1.03 * s, sy: .82 * s, sz: .2 * s, ry }); put(BX, r, x, y + .41 * s, z, { sx: .2 * s, sy: .82 * s, sz: 1.03 * s, ry }); [-1, 1].forEach(q => put(SP, r, x + q * .17 * s, y + .92 * s, z, { sx: .2 * s, sy: .12 * s, sz: .13 * s, rz: q * .5 })); };
+  const GC = [['#c4182f', '#e0a92c'], ['#1f8a50', '#e9eef8'], ['#3a78d0', '#e0a92c'], ['#e9eef8', '#c4182f'], ['#8a56c8', '#e0a92c'], ['#e88ab0', '#e9eef8']];
+  // 전구: 다섯 색을 따로 묶어 번갈아 반짝여요
+  const bulbs = [[], [], [], [], []]; let bn = 0; const bulb = (x, y, z, r) => bulbs[bn++ % 5].push(SL.clone().scale(r, r, r).translate(x, y, z));
+  // 트리
+  const tree = (x, z, s, big) => { put(CY, '#6a4428', x, .5 * s, z, { sx: .35 * s, sy: 1.1 * s, sz: .35 * s }); const L = big ? [[3, 2.5, 2], [2.45, 2.3, 3.4], [1.85, 2.1, 4.7], [1.2, 1.8, 5.85]] : [[1.5, 1.7, 1.6], [1.15, 1.5, 2.6], [.75, 1.3, 3.5]]; L.forEach(([r, h, y], j) => { put(CN, j % 2 ? '#2a8a56' : '#1f7447', x, y * s, z, { sx: r * s, sy: h * s, sz: r * s }); put(CN, SNOW, x, (y + h * .24) * s, z, { sx: r * .62 * s, sy: h * .55 * s, sz: r * .62 * s }); for (let i = 0; i < (big ? 14 : 6); i++) { const an = i / (big ? 14 : 6) * PI * 2 + j * .5; bulb(x + Math.sin(an) * r * .97 * s, (y - h * .46) * s, z + Math.cos(an) * r * .97 * s, (big ? .16 : .11) * s); if (big && i % 2) put(SP, ['#c4182f', '#e0a92c', '#e9eef8', '#3a78d0'][(i >> 1) % 4], x + Math.sin(an + .2) * r * .72 * s, (y - h * .18) * s, z + Math.cos(an + .2) * r * .72 * s, { s: .24 * s }); } }); };
+  tree(-10.6, -12.4, 1.12, true);
+  const star = new T.Shape(); for (let i = 0; i < 10; i++) { const an = i * PI / 5 + PI / 2, r = i % 2 ? .42 : 1; star[i ? 'lineTo' : 'moveTo'](Math.cos(an) * r, Math.sin(an) * r); } const sg = own(new T.ExtrudeGeometry(star, { depth: .25, bevelEnabled: false }).translate(0, 0, -.125)), stars = [0].map(() => { const m = new T.Mesh(sg, new T.MeshBasicMaterial({ color: '#ffe066' })); m.position.set(-10.6, 8.0, -12.4); a.add(m); return m; });
+  // 벽: 가운데 창문 자리는 비워 두어 바깥 밤하늘이 보여요
+  const WZ = -15.2, W1 = '#b8463c', W2 = '#a83c34', WH = '#f3ead8';
+  put(BX, W1, -14.6, 6.5, WZ, { sx: 20, sy: 13, sz: .4 }); put(BX, W1, 14.6, 6.5, WZ, { sx: 20, sy: 13, sz: .4 }); put(BX, W1, 0, 1.6, WZ, { sx: 9.4, sy: 3.2, sz: .4 }); put(BX, W1, 0, 11.2, WZ, { sx: 9.4, sy: 3.6, sz: .4 });
+  for (let i = 0; i < 26; i++) { const x = -23.5 + i * 1.88; if (Math.abs(x) > 5) put(BX, W2, x, 7.6, WZ + .21, { sx: .8, sy: 10.8, sz: .03 }); }
+  [-1, 1].forEach(q => { put(BX, W1, q * 24.4, 6.5, -3, { sx: .4, sy: 13, sz: 25 }); put(BX, WH, q * 24.1, 1.1, -3, { sx: .2, sy: 2.2, sz: 25 }); });
+  put(BX, WH, 0, 1.1, WZ + .28, { sx: 49, sy: 2.2, sz: .16 }); put(BX, '#dccbb0', 0, 2.26, WZ + .34, { sx: 49, sy: .16, sz: .3 }); for (let i = 0; i < 24; i++) put(BX, '#e4d7c0', -23 + i * 2, 1.1, WZ + .37, { sx: 1.5, sy: 1.5, sz: .04 });
+  // 창문
+  [[0, 3.2, 9.9, .32], [0, 9.4, 9.9, .32]].forEach(([x, y, w, h]) => put(BX, WH, x, y, WZ + .2, { sx: w, sy: h, sz: .7 })); [-4.75, 0, 4.75].forEach(x => put(BX, WH, x, 6.3, WZ + .1, { sx: x ? .34 : .2, sy: 6.2, sz: .5 })); put(BX, WH, 0, 6.6, WZ + .1, { sx: 9.4, sy: .18, sz: .4 }); put(SP, '#eef3fc', -2.4, 3.42, WZ - .1, { sx: 2.1, sy: .4, sz: .4 }); put(SP, '#eef3fc', 2.6, 3.4, WZ - .1, { sx: 1.9, sy: .32, sz: .4 });
+  [-1, 1].forEach(q => { for (let i = 0; i < 5; i++) put(CY, i % 2 ? '#1c6b43' : '#238052', q * (4.5 + i * .34), 6.3, WZ + .55, { sx: .24, sy: 6.6, sz: .22 }); put(TR, '#e0a92c', q * 5.1, 5.2, WZ + .7, { sx: .85, sy: .85, sz: .5, rx: PI / 2 }); }); put(CY, '#e0a92c', 0, 9.85, WZ + .6, { sx: .12, sy: 13.4, sz: .12, rz: PI / 2 }); for (let i = 0; i < 15; i++) bulb(-4.6 + i * .657, 9.35 - .4 * Math.abs(Math.sin(i * .67)), WZ + .75, .14);
+  // 창밖
+  const sky = own(new T.PlaneGeometry(26, 14)), skm = new T.Mesh(sky, new T.MeshBasicMaterial({ fog: false, map: canvasTex(256, 128, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#1c2f6e'); g.addColorStop(.7, '#5a7cc8'); g.addColorStop(1, '#c3d6f4'); x.fillStyle = g; x.fillRect(0, 0, w, h); x.fillStyle = '#fff6d0'; x.beginPath(); x.arc(156, 40, 9, 0, 7); x.fill(); for (let i = 0; i < 70; i++) { x.fillStyle = 'rgba(255,255,255,.8)'; x.fillRect(Math.random() * w, Math.random() * 70, 1.2, 1.2); } x.fillStyle = '#e6eefb'; x.beginPath(); x.moveTo(0, 100); x.quadraticCurveTo(60, 74, 128, 94); x.quadraticCurveTo(190, 78, 256, 98); x.lineTo(256, 128); x.lineTo(0, 128); x.fill(); }, 'merrysky') })); skm.position.set(0, 6.4, -20.5); a.add(skm);
+  // 벽난로
+  const FX = 10.4, FZ = -13.7; put(BX, '#a85a42', FX - 2.55, 2.2, FZ, { sx: 1.5, sy: 4.4, sz: 2 }); put(BX, '#a85a42', FX + 2.55, 2.2, FZ, { sx: 1.5, sy: 4.4, sz: 2 }); put(BX, '#a85a42', FX, 3.75, FZ, { sx: 3.7, sy: 1.3, sz: 2 }); put(BX, '#2a1a18', FX, 1.6, FZ - .75, { sx: 3.7, sy: 3.2, sz: .3 }); put(BX, '#9a503a', FX, 8.8, FZ - .4, { sx: 4.2, sy: 8, sz: 1.3 });
+  for (let r = 0; r < 8; r++) for (let q = 0; q < 2; q++) [-1, 1].forEach(sd => put(BX, (r + q) % 2 ? '#c27458' : '#b5664c', FX + sd * (2.2 + q * .68 + (r % 2 ? .06 : 0)), .32 + r * .53, FZ + 1.02, { sx: .6, sy: .44, sz: .08 })); for (let q = 0; q < 6; q++) put(BX, q % 2 ? '#c27458' : '#b5664c', FX - 1.55 + q * .62, 3.5, FZ + 1.02, { sx: .55, sy: .5, sz: .08 });
+  put(BX, WH, FX, 4.6, FZ + .2, { sx: 7.4, sy: .4, sz: 2.8 }); put(BX, '#8a7468', FX, .1, FZ + 1.5, { sx: 6.8, sy: .22, sz: 1.6 }); [-1, 1].forEach(q => put(CY, '#6a4428', FX + q * .2, .5, FZ + .1, { sx: .22, sy: 2.2, sz: .22, rz: PI / 2 + q * .2, ry: q * .3 }));
+  for (let i = 0; i < 24; i++) put(SP, i % 2 ? '#1f7447' : '#2a8a56', FX - 3.6 + i * .313, 4.86 + (i % 3) * .05, FZ + 1.4, { s: .27 }); for (let i = 0; i < 12; i++) bulb(FX - 3.5 + i * .636, 5.0, FZ + 1.66, .12);
+  [['#c4182f', -2.5], ['#1f8a50', -1.25], ['#c4182f', 0], ['#3a78d0', 1.25], ['#c4182f', 2.5]].forEach(([c, o]) => { put(BX, c, FX + o, 3.7, FZ + 1.6, { sx: .5, sy: 1.0, sz: .24 }); put(SP, c, FX + o + .16, 3.2, FZ + 1.62, { sx: .42, sy: .26, sz: .2 }); put(BX, WH, FX + o, 4.2, FZ + 1.6, { sx: .62, sy: .3, sz: .32 }); });
+  [-2.9, 2.9].forEach(o => { put(CY, WH, FX + o, 5.4, FZ + .4, { sx: .17, sy: 1.2, sz: .17 }); put(CN, '#ffd05a', FX + o, 6.2, FZ + .4, { sx: .12, sy: .4, sz: .12, lit: true }); }); put(TR, '#1f7447', FX, 7.4, FZ + .35, { sx: 1.05, sy: 1.05, sz: 1 }); for (let i = 0; i < 10; i++) bulb(FX + Math.cos(i * .628) * 1.05, 7.4 + Math.sin(i * .628) * 1.05, FZ + .65, .12); bow(FX, 6.45, FZ + .75, 2, '#c4182f');
+  const flames = [['#ff6a1a', 1.0, 1.9, 0], ['#ffa52a', .72, 1.5, .1], ['#ffe27a', .42, 1.0, .2]].map(([c, r, h, o]) => { const m = new T.Mesh(own(joinGeo([-.75, 0, .75].map((x, i) => new T.ConeGeometry(r * (i === 1 ? .8 : .55), h * (i === 1 ? 1 : .7), 9).translate(x, h * (i === 1 ? .5 : .35), 0)))), new T.MeshBasicMaterial({ color: c })); m.position.set(FX, .5, FZ - .1 + o * 2); a.add(m); return m; });
+  const glow = new T.Mesh(own(new T.CircleGeometry(3.6, 28)), new T.MeshBasicMaterial({ color: '#ff9a3a', transparent: true, opacity: .2, depthWrite: false, blending: T.AdditiveBlending })); glow.rotation.x = -PI / 2; glow.scale.set(1.2, .8, 1); glow.position.set(FX, .09, -10.9); a.add(glow);
+  // 눈사람
+  const snowman = (x, z, s, hat, sc) => { [[.85, .75], [.62, 1.85], [.46, 2.65]].forEach(([r, y]) => put(SP, SNOW, x, y * s, z, { s: r * s })); [-.15, .15].forEach(q => put(SL, '#23222c', x + q * s, 2.76 * s, z + .4 * s, { s: .06 * s })); [1.6, 1.85, 2.1].forEach(y => put(SL, '#23222c', x, y * s, z + .6 * s, { s: .06 * s })); put(CN, '#e8782a', x, 2.62 * s, z + .62 * s, { sx: .08 * s, sy: .42 * s, sz: .08 * s, rx: PI / 2 }); put(TR, sc, x, 2.26 * s, z, { sx: .44 * s, sy: .44 * s, sz: .5 * s, rx: PI / 2 }); put(BX, sc, x + .24 * s, 1.95 * s, z + .5 * s, { sx: .2 * s, sy: .6 * s, sz: .1 * s }); if (hat) { put(CN, '#c4182f', x, 3.35 * s, z, { sx: .44 * s, sy: .85 * s, sz: .44 * s, rz: -.12 }); put(TR, SNOW, x, 3.0 * s, z, { sx: .36 * s, sy: .36 * s, sz: .45 * s, rx: PI / 2 }); put(SP, SNOW, x + .06 * s, 3.8 * s, z, { s: .14 * s }); } else { put(CY, '#2a2a36', x, 3.32 * s, z, { sx: .34 * s, sy: .55 * s, sz: .34 * s }); put(CY, '#2a2a36', x, 3.06 * s, z, { sx: .56 * s, sy: .08 * s, sz: .56 * s }); put(CY, '#c4182f', x, 3.15 * s, z, { sx: .355 * s, sy: .12 * s, sz: .355 * s }); } [-1, 1].forEach(q => put(CY, '#6a4428', x + q * .85 * s, 2 * s, z, { sx: .045 * s, sy: .9 * s, sz: .045 * s, rz: -q * .9 })); };
+  snowman(4.6, -12.9, .62, true, '#1f8a50');
+  // 곰 인형 · 블록 · 호두까기 병정
+  const bear = (x, z, s, ry, c, sc) => { const S = Math.sin(ry), C = Math.cos(ry), P = (g, col, a1, y, b1, o) => put(g, col, x + (a1 * C + b1 * S) * s, y * s, z + (-a1 * S + b1 * C) * s, Object.assign({ ry }, o, { sx: (o.sx || o.s) * s, sy: (o.sy || o.s) * s, sz: (o.sz || o.s) * s, s: 1 })); P(SB, c, 0, .95, 0, { sx: .85, sy: .95, sz: .75 }); P(SB, '#f0d8b4', 0, .9, .3, { sx: .55, sy: .65, sz: .52 }); P(SB, c, 0, 2.15, .05, { s: .72 }); [-1, 1].forEach(q => { P(SB, c, q * .52, 2.75, 0, { s: .27 }); P(SP, '#f0d8b4', q * .52, 2.75, .16, { s: .16 }); P(SB, c, q * .85, 1.2, .3, { sx: .26, sy: .55, sz: .26 }); P(SB, c, q * .55, .3, .75, { sx: .33, sy: .33, sz: .55 }); P(SP, '#f0d8b4', q * .55, .32, 1.24, { sx: .2, sy: .22, sz: .1 }); P(SL, '#23222c', q * .24, 2.3, .7, { s: .08 }); }); P(SB, '#f0d8b4', 0, 2.0, .6, { sx: .33, sy: .25, sz: .25 }); P(SP, '#23222c', 0, 2.1, .84, { sx: .12, sy: .08, sz: .07 }); [-1, 1].forEach(q => P(SP, sc, q * .24, 1.62, .66, { sx: .28, sy: .18, sz: .12 })); P(SP, '#e0a92c', 0, 1.62, .74, { s: .1 }); };
+  bear(-17.6, -8.2, 1.25, .7, '#b9824c', '#c4182f'); bear(17.6, -7.6, 1.15, -.7, '#d9b48a', '#1f8a50'); bear(-2.7, -13.2, .72, .1, '#8f5f3a', '#3a78d0');
+  const block = (x, y, z, s, c, ry) => { put(BX, WH, x, y + s / 2, z, { sx: s, sy: s, sz: s, ry }); put(BX, c, x, y + s / 2, z, { sx: s * .78, sy: s * .78, sz: s * 1.02, ry }); put(BX, c, x, y + s / 2, z, { sx: s * 1.02, sy: s * .78, sz: s * .78, ry }); put(BX, c, x, y + s / 2, z, { sx: s * .78, sy: s * 1.02, sz: s * .78, ry }); };
+  block(-17, 0, 2.6, 1.3, '#3a78d0', .3); block(-18.4, 0, 3.1, 1.3, '#c4182f', -.2); block(-17.6, 1.3, 2.8, 1.2, '#e0a92c', .6); block(17, 0, 3.4, 1.3, '#1f8a50', -.3); block(18.3, 0, 2.8, 1.3, '#e0a92c', .2); block(17.6, 1.3, 3.1, 1.2, '#c4182f', -.6);
+  const nut = (x, z, s) => { put(BX, '#6a4428', x, .12 * s, z, { sx: 1.1 * s, sy: .24 * s, sz: .9 * s }); [-.24, .24].forEach(q => { put(CY, '#23222c', x + q * s, .55 * s, z, { sx: .2 * s, sy: .7 * s, sz: .2 * s }); put(CY, WH, x + q * s, 1.15 * s, z, { sx: .19 * s, sy: .6 * s, sz: .19 * s }); }); put(CY, '#c4182f', x, 1.95 * s, z, { sx: .5 * s, sy: 1.15 * s, sz: .4 * s }); [1.65, 1.95, 2.25].forEach(y => put(BX, '#e0a92c', x, y * s, z + .39 * s, { sx: .5 * s, sy: .07 * s, sz: .05 * s })); [-1, 1].forEach(q => { put(CY, '#c4182f', x + q * .63 * s, 1.95 * s, z, { sx: .15 * s, sy: 1.0 * s, sz: .15 * s }); put(SP, '#e0a92c', x + q * .58 * s, 2.5 * s, z, { sx: .26 * s, sy: .13 * s, sz: .26 * s }); put(SL, '#23222c', x + q * .15 * s, 3.05 * s, z + .37 * s, { s: .06 * s }); }); put(CY, '#f0c8a0', x, 2.95 * s, z, { sx: .38 * s, sy: .75 * s, sz: .36 * s }); put(BX, WH, x, 2.72 * s, z + .35 * s, { sx: .44 * s, sy: .36 * s, sz: .1 * s }); put(CY, '#23222c', x, 3.72 * s, z, { sx: .42 * s, sy: .85 * s, sz: .4 * s }); put(CY, '#e0a92c', x, 3.38 * s, z, { sx: .44 * s, sy: .1 * s, sz: .42 * s }); put(SP, '#e0a92c', x, 3.75 * s, z + .4 * s, { s: .13 * s }); };
+  nut(-15.4, -12.9, .95); nut(15.9, -12.9, .95);
+  // 지팡이 사탕 · 가로등 · 선물 더미
+  const cane = (x, z, s, d) => { for (let i = 0; i < 10; i++) put(CY, i % 2 ? '#c4182f' : SNOW, x, (.16 + i * .3) * s, z, { sx: .17 * s, sy: .3 * s, sz: .17 * s }); for (let i = 0; i < 9; i++) { const an = PI - i * PI / 8; put(SP, i % 2 ? SNOW : '#c4182f', x + d * (.5 + Math.cos(an) * .5) * s, (3.1 + Math.sin(an) * .5) * s, z, { s: .19 * s }); } bow(x, 2.0 * s, z + .2 * s, 1.3 * s, '#1f8a50'); };
+  cane(-6.2, -13.2, .85, 1); cane(6.3, -13.6, .85, -1); cane(-16.6, -1.6, .85, 1); cane(16.6, -1.6, .85, -1); cane(-16.6, 7.4, .85, 1); cane(16.6, 7.4, .85, -1);
+  [[-8.6, -10.9, 1.25, 0], [-10, -10.6, 1.0, 1], [-11.4, -10.7, 1.2, 2], [-12.8, -10.9, 1.05, 5], [-9.3, -11.4, .8, 4], [-13.6, -11.9, 1.3, 3], [-7.3, -11.7, 1.05, 1], [-1.0, -13.3, 1.1, 0], [.6, -13.2, .85, 3], [1.8, -13.5, 1.2, 4], [15.0, -10.7, 1.1, 2], [6.3, -11.9, .9, 5], [-17.2, -4.6, 1.3, 1], [-18.6, -4, 1, 4], [17.2, -4.4, 1.3, 0], [18.6, -3.8, 1, 2], [-17.2, 5.4, 1.2, 0], [17.2, 5.6, 1.2, 1]].forEach(([x, z, s, c], i) => gift(x, 0, z, s, GC[c][0], GC[c][1], i * .7));
+  // 러그 둘레를 도는 기찻길 (모서리가 둥근 네모)
+  const RX = 13.35, RZ = 8.95, RR = 2, SX = 2 * (RX - RR), SZ2 = 2 * (RZ - RR), AR = PI * RR / 2, LEN = 2 * (SX + SZ2) + 4 * AR;
+  const rail = d => { d = ((d % LEN) + LEN) % LEN; const seg = [[SX, 0], [AR, 1], [SZ2, 0], [AR, 1], [SX, 0], [AR, 1], [SZ2, 0], [AR, 1]]; let x = -(RX - RR), z = -RZ, h = 0; for (const [l, c] of seg) { const u = Math.min(d, l); if (c) { const k = u / RR, cx = x - Math.sin(h) * RR, cz = z + Math.cos(h) * RR; x = cx + Math.sin(h + k) * RR; z = cz - Math.cos(h + k) * RR; h += k; } else { x += Math.cos(h) * u; z += Math.sin(h) * u; } d -= l; if (d <= 0) break; } return [x, z, h]; };
+  for (let i = 0; i < 96; i++) { const [x, z, h] = rail(i * LEN / 96); put(BX, '#7a5236', x, .05, z, { sx: .26, sy: .06, sz: .92, ry: -h }); [-.3, .3].forEach(q => put(BX, '#c9b48a', x - Math.sin(h) * q, .1, z + Math.cos(h) * q, { sx: LEN / 96 * 1.06, sy: .07, sz: .08, ry: -h })); }
+  flush(a); const lights = bulbs.map((g, i) => { const m = new T.Mesh(own(joinGeo(g)), new T.MeshBasicMaterial({ color: XM_BULB[i] })); a.add(m); return m; }), on = XM_BULB.map(c => new T.Color(c)), off = on.map(c => c.clone().multiplyScalar(.45));
+  // 장난감 기차
+  const train = new T.Group(); a.add(train); const wh = [], wheel = (g, x) => [-.42, .42].forEach(z => { const w = new T.Mesh(geo('mx_wh', () => joinGeo([new T.CylinderGeometry(.26, .26, .1, 14).rotateX(PI / 2), new T.BoxGeometry(.42, .08, .13)])), tm('#e0a92c')); w.position.set(x, .3, z); g.add(w); wh.push(w); });
+  { put(BX, '#c4182f', .1, .55, 0, { sx: 2.1, sy: .3, sz: .95 }); put(CY, '#1f8a50', .45, 1.0, 0, { sx: .42, sy: 1.3, sz: .42, rz: PI / 2 }); put(CY, '#e0a92c', 1.12, 1.0, 0, { sx: .44, sy: .1, sz: .44, rz: PI / 2 }); put(BX, '#c4182f', -.55, 1.2, 0, { sx: .85, sy: 1.2, sz: .95 }); put(BX, SNOW, -.55, 1.86, 0, { sx: 1.05, sy: .14, sz: 1.15 }); [-.49, .49].forEach(q => put(BX, '#ffd98a', -.55, 1.38, q, { sx: .5, sy: .45, sz: .04, lit: true })); put(CY, '#2a2a36', .75, 1.6, 0, { sx: .14, sy: .5, sz: .14 }); put(CY, '#e0a92c', .75, 1.88, 0, { sx: .22, sy: .1, sz: .22 }); put(SP, '#fff0b0', 1.2, 1.05, 0, { s: .13, lit: true }); put(TR, '#1f8a50', 1.2, 1.0, 0, { sx: .3, sy: .3, sz: .3, ry: PI / 2 }); const g = new T.Group(); flush(g); [-.55, .1, .75].forEach(x => wheel(g, x)); train.add(g); }
+  [['#1f8a50', 0], ['#3a78d0', 2], ['#e0a92c', 4]].forEach(([c, k], i) => { put(BX, c, 0, .6, 0, { sx: 1.7, sy: .5, sz: .95 }); put(BX, SNOW, 0, .87, 0, { sx: 1.8, sy: .08, sz: 1.05 }); put(BX, '#7a5236', 1.0, .5, 0, { sx: .4, sy: .1, sz: .12 }); gift(-.45, .88, 0, .62, GC[(k + 1) % 6][0], GC[(k + 1) % 6][1], .2); gift(.35, .88, .05, .72, GC[k][0], GC[k][1], -.25); const g = new T.Group(); flush(g); [-.5, .5].forEach(x => wheel(g, x)); train.add(g); }); train.children.forEach(g => g.scale.setScalar(.8));
+  // 산타 썰매가 가끔 창밖을 지나가요
+  const sl = xmSleigh(); sl.traverse(o => { if (o.geometry) own(o.geometry); }); sl.scale.setScalar(.5); sl.visible = false; a.add(sl); let puff = 0;
+  a.userData.anim = (t, dt) => {
+    dt = dt || .016; lights.forEach((m, i) => m.material.color.copy(Math.sin(t * 2.6 + i * 1.26) > -.25 ? on[i] : off[i])); stars[0].rotation.y = Math.sin(t * .9) * .5; stars[0].scale.setScalar(1 + Math.sin(t * 3) * .06);
+    flames.forEach((m, i) => { m.scale.set(1 + Math.sin(t * 9 + i * 2) * .07, 1 + Math.sin(t * 11 + i) * .13 + Math.sin(t * 17 + i * 3) * .07, 1); }); glow.material.opacity = .2 + Math.sin(t * 7) * .035 + Math.sin(t * 13) * .02;
+    train.children.forEach((g, i) => { const [x, z, h] = rail(t * 2.7 - (i ? 1.76 + (i - 1) * 1.68 : 0)); g.position.set(x, .08 + Math.abs(Math.sin(t * 8 + i)) * .025, z); g.rotation.y = -h; }); wh.forEach(w => w.rotation.z = -t * 10); puff += dt; const e = train.children[0];
+    if (puff > .3 && QUAL.lvl < 3) { puff = 0; fx.spawn(e.position.clone().add(V(Math.cos(-e.rotation.y) * .6, 1.6, Math.sin(-e.rotation.y) * .6)), V(0, 1, 0), '#ffffff', .9, .16, 0, false, false); if (Math.random() < .7) fx.spawn(V(FX + rnd(-1, 1), 1.4, FZ + .8), V(rnd(-.2, .2), rnd(.8, 1.6), .3), pick(['#ffb03a', '#ffe27a']), .8, .06, 0, true, true); }
+    const st = t % 24; sl.visible = st < 7; if (sl.visible) { sl.position.set(-9 + st * 2.7, 6.6 + Math.sin(st * 2) * .3, -17.6); sl.rotation.z = Math.cos(st * 2) * .06; sl.userData.legs.forEach(l => { l.rotation.z = Math.sin(t * 13 + l.userData.p) * .65; }); }
+    if (Math.random() < .4) fx.spawn(V(rnd(-5, 5), 9.4, -16.4), V(rnd(-.2, .2), -1.4, 0), '#ffffff', 4.4, .1, 0, false, false);
+    if (QUAL.lvl < 2 && Math.random() < .12) fx.spawn(V(rnd(-15, 15), rnd(1, 5), rnd(-10, 7)), V(rnd(-.15, .15), rnd(-.25, .1), 0), pick(['#ffe9a8', '#fff6dc']), 2.4, rnd(.04, .07), 0, true, true);
+  };
+  a.userData.anim(3, .016);   // 카운트다운 동안에도 기차가 선로 위에 있게
+}
 function buildArena(theme) {
-  if (arenaGroup) scene.remove(arenaGroup);
+  if (arenaGroup) { scene.remove(arenaGroup); (arenaGroup.userData.own || []).forEach(g => g.dispose()); }
   const a = new T.Group(); arenaGroup = a; scene.add(a);
   const floor = new T.Mesh(new T.PlaneGeometry(30, 20), new T.MeshLambertMaterial({ map: floorTex(theme) })); floor.rotation.x = -PI / 2; a.add(floor);
   if (theme === 'beach') floor.material.color.set('#b4b4b4');
@@ -5889,11 +5985,11 @@ function buildArena(theme) {
   if (theme === 'candy') floor.material.color.set('#c8c8c8');
   if (theme === 'gym') floor.material.color.set('#f3e3c6');
   a.userData.anim = null;
-  const outer = new T.Mesh(new T.PlaneGeometry(140, 100), new T.MeshLambertMaterial({ color: { xmas: '#4a4458', classroom: '#2a2440', halloween: '#2a1f33', icepalace: '#3f86b8', pyramid: '#c29b48', timelab: '#121626', skytemple: '#1d4466', voidrealm: '#080310', shrine: '#170408', gym: '#c99a5c', field: '#4fa63f', beach: '#a8864a', space: '#1a1638', water: '#2a8fc4', stadium: '#3d8f3f', roof: '#3a4258', lava: '#ff5a1a', snow: '#b9cfdc', candy: '#e98ab3', tower: '#8a7a5a' }[theme] })); outer.rotation.x = -PI / 2; outer.position.y = -0.02; a.add(outer);
-  const sky = { xmas: '#2a1a40', classroom: '#141a33', halloween: '#3b2350', icepalace: '#6db4dd', pyramid: '#f5d28a', timelab: '#10142b', skytemple: '#1a385a', voidrealm: '#090314', shrine: '#1a0408', gym: '#cfe3ff', field: '#9ad8ff', beach: '#aee6ff', space: '#0b0a24', water: '#9fdcff', stadium: '#7ec8ff', roof: '#ffb38a', lava: '#2a0f0a', snow: '#b5cfe0', candy: '#f7cfe2', tower: '#6ec3f5' }[theme];
+  const outer = new T.Mesh(new T.PlaneGeometry(140, 100), new T.MeshLambertMaterial({ color: { merry: '#b57a48', xmas: '#4a4458', classroom: '#2a2440', halloween: '#2a1f33', icepalace: '#3f86b8', pyramid: '#c29b48', timelab: '#121626', skytemple: '#1d4466', voidrealm: '#080310', shrine: '#170408', gym: '#c99a5c', field: '#4fa63f', beach: '#a8864a', space: '#1a1638', water: '#2a8fc4', stadium: '#3d8f3f', roof: '#3a4258', lava: '#ff5a1a', snow: '#b9cfdc', candy: '#e98ab3', tower: '#8a7a5a' }[theme] })); outer.rotation.x = -PI / 2; outer.position.y = -0.02; a.add(outer);
+  const sky = { merry: '#7a4238', xmas: '#2a1a40', classroom: '#141a33', halloween: '#3b2350', icepalace: '#6db4dd', pyramid: '#f5d28a', timelab: '#10142b', skytemple: '#1a385a', voidrealm: '#090314', shrine: '#1a0408', gym: '#cfe3ff', field: '#9ad8ff', beach: '#aee6ff', space: '#0b0a24', water: '#9fdcff', stadium: '#7ec8ff', roof: '#ffb38a', lava: '#2a0f0a', snow: '#b5cfe0', candy: '#f7cfe2', tower: '#6ec3f5' }[theme];
   scene.background = new T.Color(sky); scene.fog = theme === 'space' ? null : theme === 'lava' ? new T.Fog(sky, 30, 75) : new T.Fog(sky, 40, 90);
   sun.intensity = .75; sun.color.set('#ffffff'); hemi.intensity = theme === 'space' || theme === 'lava' ? 0.7 : theme === 'halloween' ? 0.8 : 0.85; hemi.color.set(theme === 'halloween' ? '#e6ccff' : theme === 'space' ? '#b8b0ff' : theme === 'lava' ? '#ffb08a' : theme === 'roof' ? '#ffe2cc' : '#ffffff');
-  RIM_U.value.set({ lava: '#ffab70', halloween: '#dec2ff', space: '#b0c4ff', xmas: '#dcd0ff', snow: '#ffffff', classroom: '#b8d0ff' }[theme] || '#d8eeff');
+  RIM_U.value.set({ lava: '#ffab70', halloween: '#dec2ff', space: '#b0c4ff', merry: '#ffdca8', xmas: '#dcd0ff', snow: '#ffffff', classroom: '#b8d0ff' }[theme] || '#d8eeff');
   const box = (w, h, d, c, x, y, z) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), tm(c)); m.position.set(x, y, z); a.add(m); return m; };
   if (theme === 'shrine') {
     // Malevolent Shrine: giant dark-red torii gates & cursed shrine behind the court
@@ -6083,6 +6179,7 @@ function buildArena(theme) {
     [-1, 1].forEach(s => { for (let i = 0; i < 4; i++) { const l = new T.Mesh(new T.CylinderGeometry(.12, .12, 1.4, 6), tm('#7b61ff', { glow: '#7b61ff', gi: 1 })); l.position.set(s * 14.5, .7, -7.5 + i * 5); a.add(l); } });
   }
   if (theme === 'tower') towerArena(a, floor, outer);
+  if (theme === 'merry') merryArena(a, floor, outer);
   arenaExtras(a, theme);
 }
 
@@ -6153,7 +6250,7 @@ const BOSSES = {
 (() => { const ORDER = ['boss', 'pumpkin', 'zombie', 'frank', 'wolf', 'ghost', 'santa', 'snowq', 'pharaoh', 'madsci', 'dragonk', 'voidk', 'gojo', 'sukuna', 'sukuna2', 'saitama'], tmp = {}; ORDER.forEach((k, i) => { tmp[k] = BOSSES[k]; tmp[k].need = i ? ORDER[i - 1] : undefined; delete BOSSES[k]; }); ORDER.forEach(k => BOSSES[k] = tmp[k]); })();
 const NAMES = ['별이', '하늘', '바다', '콩이', '구름', '도토리', '해솔', '보리', '나래', '단비'];
 const TEAMC = { blue: '#3d7cf0', red: '#ef5350' };
-const ARENAS = { xmas: '검은 크리스마스 마을', classroom: '불 꺼진 교실', halloween: '할로윈 묘지', icepalace: '얼음 궁전', pyramid: '황금 피라미드', timelab: '시공간 연구소', skytemple: '천공의 폭풍 신전', voidrealm: '심연의 왕좌', shrine: '복마어주자', gym: '학교 체육관', field: '운동장', beach: '해변', space: '우주', water: '물 위 경기장', stadium: '스타디움', roof: '옥상', lava: '용암 위 경기장', snow: '눈 덮인 빙판', candy: '사탕 나라', tower: '무한의 탑' };
+const ARENAS = { merry: '🎄 메리 크리스마스 거실', xmas: '검은 크리스마스 마을', classroom: '불 꺼진 교실', halloween: '할로윈 묘지', icepalace: '얼음 궁전', pyramid: '황금 피라미드', timelab: '시공간 연구소', skytemple: '천공의 폭풍 신전', voidrealm: '심연의 왕좌', shrine: '복마어주자', gym: '학교 체육관', field: '운동장', beach: '해변', space: '우주', water: '물 위 경기장', stadium: '스타디움', roof: '옥상', lava: '용암 위 경기장', snow: '눈 덮인 빙판', candy: '사탕 나라', tower: '무한의 탑' };
 const CHEERS = ['잘했어!', '파이팅!', '나이스 캐치!', '패스해 줘!', '조심해!', '고마워!', '아깝다!', '다음엔 이기자!'];
 let OPT = { time: 3, hearts: 3, arena: 'gym', diff: 'normal', team: 'blue' };
 let G = null, MARK = null;
@@ -6356,7 +6453,7 @@ function randomLook(diff) {
   const cfg = { easy: { chance: .15, min: 1, max: 200 }, normal: { chance: .45, min: 50, max: 700 }, hard: { chance: .8, min: 300, max: 9999 }, hell: { chance: 1, min: 800, max: 9999 }, zombie: { chance: .8, min: 300, max: 9999 }, frank: { chance: .8, min: 300, max: 9999 }, pumpkin: { chance: .8, min: 300, max: 9999 }, ghost: { chance: .8, min: 300, max: 9999 }, santa: { chance: .8, min: 300, max: 9999 }, wolf: { chance: .8, min: 300, max: 9999 }, boss: { chance: .8, min: 300, max: 9999 } }[diff || 'normal'];
   // sometimes wear a whole themed set
   if (diff !== 'easy' && Math.random() < (diff === 'hell' ? .85 : diff === 'hard' ? .5 : .15)) {
-    const sets = [...new Set(CAT.filter(c => c.v.set).map(c => c.v.set))]; const st = pick(sets);
+    const sets = [...new Set(CAT.filter(c => c.v.set && !c.v.xm).map(c => c.v.set))]; const st = pick(sets);
     CAT.filter(c => c.v.set === st).forEach(c => { if (c.part !== 'trail') L[c.part] = c.id; });
     return L;
   }
