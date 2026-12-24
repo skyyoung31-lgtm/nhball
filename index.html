@@ -398,6 +398,8 @@ body.inGame #muteBtn{top:60px;left:auto;right:12px;padding:6px 10px;font-size:15
 #patchBtn{position:fixed;top:12px;left:208px;z-index:30;display:none;font-family:inherit;font-size:14px;border:none;border-radius:14px;padding:9px 11px;background:rgba(255,255,255,.92);color:#23324f;box-shadow:0 3px 0 rgba(0,0,0,.1);cursor:pointer}
 body:has(#sHome.on) #patchBtn{display:block}#patchBtn.new::after{content:'N';position:absolute;right:-7px;top:-8px;width:20px;height:20px;line-height:20px;border-radius:50%;background:#ef3340;color:#fff;font-size:12px;text-align:center;box-shadow:0 0 0 2px #fff}
 #xgBtn{font:inherit;font-size:18px;padding:10px 14px;border-radius:14px;border:2px solid #ffd23f;background:linear-gradient(100deg,#c8102e,#e0304a 48%,#1f8a50 52%,#17693d);color:#fff;cursor:pointer;text-shadow:0 1px 3px #0006}
+body:has(.screen.on) #toast,body:has(.screen.on) #smallToast{z-index:60}body:has(.screen.on) #smallToast{background:rgba(35,50,79,.94);white-space:normal;width:max-content;max-width:88vw;text-align:center;word-break:keep-all}
+#giftBtn.done,#xgBtn.done{opacity:.62;filter:saturate(.45)}
 #ptCard,#xgCard{box-sizing:border-box;overflow:auto;touch-action:pan-y;max-height:94vh;width:min(860px,95vw)}body:has(#ptAsk.on) :is(#muteBtn,#introBtn,#patchBtn),body:has(#xgAsk.on) :is(#muteBtn,#introBtn,#patchBtn){display:none!important}#ptCard>.row,#xgCard>.row{position:sticky;bottom:-26px;z-index:2;padding:10px 0 26px;margin-bottom:-20px;background:linear-gradient(#fff0,#fff 22%)}#ptCard h2{text-align:center;margin:2px 0 10px}
 .ptS{background:#f4f8ff;border-radius:16px;padding:10px 14px;margin:8px 0;font-size:17px;line-height:1.5;text-align:left}.ptS h3{margin:0 0 4px;font-weight:400;font-size:21px;color:#1d4fb8}.ptS b{font-weight:400;color:#c62828}
 .ptF{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}.ptF div{background:#fff;border:3px solid var(--c);border-radius:14px;text-align:center;padding:8px 4px;font-size:15px;line-height:1.35}.ptF strong{display:block;font-weight:400;font-size:19px;color:#23324f}.ptF i{display:block;font-style:normal;color:#8a93a5;font-size:14px}.ptF em{font-style:normal;color:#c98a00;font-size:18px}
@@ -654,6 +656,7 @@ const INTRO = { KEY: 'uriban_intro', on: false, off: false };
   <div id="giftGrid"></div><div id="giftInfo"></div>
   <div class="row"><button class="btn gray" id="giftLater">나중에</button><button class="btn r" id="giftTake" disabled>세트를 골라 주세요</button></div>
 </div></div>
+<div id="gcAsk" class="quitAsk"><div class="card" style="text-align:center"><h2>🎁 초기화 보상</h2><div style="font-size:17px;color:#5a6b88;margin-bottom:8px">선생님께 받은 코드를 입력해 주세요.</div><input id="gcIn" class="nameIn" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="코드 입력"><div id="gcMsg" style="font-size:16px;color:#c62828;min-height:22px;margin-top:6px"></div><div class="row"><button class="btn gray" id="gcNo">닫기</button><button class="btn g" id="gcOk">확인</button></div></div></div>
 <div id="ptAsk" class="quitAsk"><div class="card" id="ptCard"></div></div>
 <div id="xgAsk" class="quitAsk"><div class="card" id="xgCard">
   <h2>🎄 크리스마스 선물이에요!</h2><p>받으면 <b style="font-weight:400;color:#c8102e">두 세트를 모두</b> 드려요. 지금 입을 세트를 골라 주세요.</p>
@@ -14121,9 +14124,26 @@ addEventListener('resize', topBtns); if (document.fonts && document.fonts.ready)
 // ===== v116 크리스마스 선물: 산타 보이 + 산타 걸 세트 (12월 31일까지, 기기마다 한 번) =====
 let xgPick = 'boy', xgLater = false;
 function xgReady() { return XMAS && !SAVE.gift116; }
-{ const b = document.createElement('button'); b.type = 'button'; b.id = 'xgBtn'; b.textContent = '🎄 크리스마스 선물 받기'; b.style.display = 'none'; $('giftBtn').insertAdjacentElement('afterend', b); b.onclick = () => xgOpen(); }
-function xgSync() { const on = xgReady(); $('xgBtn').style.display = on ? '' : 'none'; $('sHome').classList.toggle('g2', on && $('giftBtn').style.display !== 'none'); topBtns(); }
-function xgCheck() { xgSync(); if (!xgReady() || xgLater || NET.room || (G && G.running) || !$('sHome').classList.contains('on')) return; if (INTRO.on || $('giftAsk').classList.contains('on') || $('ptAsk').classList.contains('on')) { clearTimeout(xgCheck.t); xgCheck.t = setTimeout(xgCheck, 600); return; } if (!$('xgAsk').classList.contains('on')) xgOpen(); }
+{ const b = document.createElement('button'); b.type = 'button'; b.id = 'xgBtn'; b.textContent = '🎄 크리스마스 선물 받기'; b.style.display = 'none'; $('giftBtn').insertAdjacentElement('afterend', b); b.onclick = () => { if (xgReady()) xgOpen(); else smallToast('크리스마스 선물은 이미 받았어요! 꾸미기·상점에서 입어 보세요'); }; }
+// 선물 버튼 2개는 기간 안에는 늘 나란히 보여요. 이미 받았거나 받을 수 없는 기기에서는 흐리게 두고, 누르면 이유를 알려 줘요
+function xgSync() {
+  const a = $('giftBtn'), b = $('xgBtn'), on1 = GIFT_ON && Date.now() < GIFT_END, on2 = XMAS, r1 = giftReady(), r2 = xgReady();
+  a.style.display = on1 ? '' : 'none'; a.textContent = r1 ? '🎁 초기화 보상 (코드 입력)' : SAVE.gift103 ? '🎁 초기화 보상 · 받았어요' : '🎁 초기화 보상'; a.classList.toggle('done', !r1);
+  b.style.display = on2 ? '' : 'none'; b.textContent = r2 ? '🎄 크리스마스 선물 받기' : '🎄 크리스마스 선물 · 받았어요'; b.classList.toggle('done', !r2);
+  $('sHome').classList.toggle('g2', on1 && on2); topBtns();
+}
+giftLater = true;   // 초기화 보상은 코드를 아는 사람만: 저절로 뜨지 않고, 버튼을 눌러 코드를 넣어야 열려요
+const GIFT_CODE_H = 541094, codeH = s => { let h = 7; for (const c of s) h = (h * 131 + c.charCodeAt(0)) % 1000003; return h; };
+let giftCodeOk = false;
+$('gcNo').onclick = () => $('gcAsk').classList.remove('on');
+$('gcOk').onclick = () => {
+  if (codeH($('gcIn').value.trim()) !== GIFT_CODE_H) { $('gcMsg').textContent = '코드가 맞지 않아요'; $('gcIn').select(); return; }
+  $('gcAsk').classList.remove('on'); $('gcIn').blur(); if (giftReady()) { giftCodeOk = true; giftOpen(); }
+};
+$('gcIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('gcOk').click(); });
+$('giftTake').addEventListener('click', e => { if (!giftCodeOk) { e.stopImmediatePropagation(); $('giftAsk').classList.remove('on'); } }, true);
+$('giftBtn').onclick = () => { if (giftReady()) { if (giftCodeOk) { giftOpen(); return; } $('gcIn').value = ''; $('gcMsg').textContent = ''; $('gcAsk').classList.add('on'); $('gcIn').focus(); return; } smallToast(SAVE.gift103 ? '초기화 보상은 이미 받았어요!' : SAVE.admin ? '운영자 기기는 모든 보스가 열려 있어서 보상이 필요 없어요' : Date.now() >= GIFT_END ? '초기화 보상 기간이 끝났어요' : '보스를 이긴 기록이나 보스 아이템이 있어서 받을 수 없어요'); };
+function xgCheck() { xgSync(); if (!xgReady() || xgLater || NET.room || (G && G.running) || !$('sHome').classList.contains('on')) return; if (INTRO.on || $('giftAsk').classList.contains('on') || $('gcAsk').classList.contains('on') || $('ptAsk').classList.contains('on')) { clearTimeout(xgCheck.t); xgCheck.t = setTimeout(xgCheck, 600); return; } if (!$('xgAsk').classList.contains('on')) xgOpen(); }
 function xgOpen() {
   const row = $('xgRow'); row.innerHTML = ''; const sel = g => { xgPick = g; [...row.children].forEach(e => e.classList.toggle('sel', e.dataset.xg === g)); $('xgTake').textContent = '선물 받고 ' + XM_SETS[g] + ' 입기'; };
   ['boy', 'girl'].forEach(g => { const b = document.createElement('button'); b.type = 'button'; b.className = 'xgC'; b.dataset.xg = g; b.innerHTML = `<i></i><span>${g === 'boy' ? '🎅' : '🎄'} ${XM_SETS[g]}</span>`; b.onclick = () => { sel(g); try { SFX.click(); } catch (e) {} }; row.appendChild(b); setTimeout(() => { try { b.firstChild.style.backgroundImage = `url(${giftThumb(null, xmLook(g), 460)})`; } catch (e) {} }, 60); });
