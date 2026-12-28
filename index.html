@@ -7674,7 +7674,7 @@ function applyStars(p, sl, fxOn) {
   p.fullSpd = (p.fullSpd || 1) * T1[0] / T0[0]; p.thrMul = T1[1] / T0[1]; p.catMul = T1[2] / T0[2];
   p.starRoll = T0[3] / T1[3]; p.dgBot = T1[3] / T0[3];
   if (sl === 3 && p.setBonus === k) {
-    p.st3 = true; p.hearts += 1; p.maxH += 1;
+    p.st3 = true; p.hearts += 1; p.maxH += 1; p.drainCap = p.maxH + 10;
     if (!STAR3_NOSHIELD.includes(k)) p.st3Sh = .01;
   }
 }
@@ -8423,7 +8423,7 @@ function skillBanner(title, sub, col) {
   setTimeout(() => { d.style.opacity = 0; }, 2200); setTimeout(() => d.remove(), 2800);
 }
 function draculaDrain(boss, victim) {
-  const cap = boss.st3 ? 99 : boss.isBoss ? boss.maxH : Math.max(2, boss.maxH);
+  const cap = boss.st3 ? (boss.drainCap || (boss.drainCap = boss.maxH + 10)) : boss.isBoss ? boss.maxH : Math.max(2, boss.maxH);
   if (boss.hearts >= cap) return;
   boss.hearts = Math.min(cap, boss.hearts + (boss.st3 ? 2 : 1));
   if (boss.hearts > boss.maxH) boss.maxH = boss.hearts;
@@ -14944,7 +14944,7 @@ function showBossSetPop(bk, card) {
   pop.style.top = (r2.bottom + 6 + ph > innerHeight - 8 ? Math.max(8, r2.top - ph - 6) : r2.bottom + 6) + 'px';
 }
 // ===== v84 대장간 화면 =====
-const STAR3_TXT = { rich: '불꽃슛·블랙홀슛이 황금공이 되어 더 빨라지고, 맞으면 하트 2개', boss: '맞히면 하트 2개 회복, 최대 하트를 넘어서도 쌓여요', pumpkin: '호박이 2배로 많이 떨어지고 시야 가림이 2배 오래가요', zombie: '상대 이동속도가 30%로 줄어요', wolf: '내 이동속도 2.5배, 달빛 회피 45%', frank: '독이 10초 뒤 하트 2개를 줄여요', ghost: '공이 미니 유령 3마리로 갈라져요', santa: '선물 폭탄 기절 2초, 루돌프가 2배 빨라요', snowq: '빙결 2.5초, 주변 2명까지 얼려요', pharaoh: '상대 구르기 대기 2.5배, 공이 2번까지 꺾여요', madsci: '포탈 재공격 최대 3타격', dragonk: '여의주가 10초마다 공을 막아요', voidk: '공이 4갈래로 갈라져요', gojo: '장벽 8초마다, 무량공처 기절 2초', sukuna: '참격 2.5초마다, 불꽃 보호막 2칸까지', sukuna2: '마허라 체력 10, 처음부터 법진 1단계(속도 +15%)', saitama: '진심 연속 펀치 8연발, 각성 뒤 좌우반복뛰기 6초', dio: '스탠드 주먹 기운 5번, 단검 7자루, 시간 정지 10초마다, 무다무다 8초마다, 로드롤러 11초마다' };
+const STAR3_TXT = { rich: '불꽃슛·블랙홀슛이 황금공이 되어 더 빨라지고, 맞으면 하트 2개', boss: '맞히면 하트 2개 회복, 최대 하트를 넘어 +10까지 쌓여요', pumpkin: '호박이 2배로 많이 떨어지고 시야 가림이 2배 오래가요', zombie: '상대 이동속도가 30%로 줄어요', wolf: '내 이동속도 2.5배, 달빛 회피 45%', frank: '독이 10초 뒤 하트 2개를 줄여요', ghost: '공이 미니 유령 3마리로 갈라져요', santa: '선물 폭탄 기절 2초, 루돌프가 2배 빨라요', snowq: '빙결 2.5초, 주변 2명까지 얼려요', pharaoh: '상대 구르기 대기 2.5배, 공이 2번까지 꺾여요', madsci: '포탈 재공격 최대 3타격', dragonk: '여의주가 10초마다 공을 막아요', voidk: '공이 4갈래로 갈라져요', gojo: '장벽 8초마다, 무량공처 기절 2초', sukuna: '참격 2.5초마다, 불꽃 보호막 2칸까지', sukuna2: '마허라 체력 10, 처음부터 법진 1단계(속도 +15%)', saitama: '진심 연속 펀치 8연발, 각성 뒤 좌우반복뛰기 6초', dio: '스탠드 주먹 기운 5번, 단검 7자루, 시간 정지 10초마다, 무다무다 8초마다, 로드롤러 11초마다' };
 const FORGE_ORDER = () => [...BOSS_CAT_KEYS.bossmode, ...BOSS_CAT_KEYS.newbossmode, ...BOSS_CAT_KEYS.lastbossmode];
 function forgeTix(k, s) { if (SAVE.admin) return 99; if (k === 'rich') return Math.floor((SAVE.points | 0) / RICH_COST[s]); const t = forgeData().tk[k]; return t ? (t[s] | 0) : 0; }
 function ownedStar(k) { const own = setItemsOf(k).filter(id => owns(id)); return own.length ? Math.min(...own.map(itemStar)) : 0; }
@@ -14962,7 +14962,7 @@ function forgeTierHtml(k) {
   return `<div class="tierB"><p>⭐ 세트를 모두 입고, 모든 부위가 그 별 이상이면 켜져요. ▲가 많을수록 많이 좋아져요${k === 'saitama' || k === 'dio' ? '<br>이 세트는 처음부터 아주 강해서 조금씩만 올라요' : ''}</p>
     <table><tr><th></th>${[1, 2, 3].map(s => `<th class="t${s}">★${s}${lv >= s ? ' ✅' : ''}</th>`).join('')}</tr>${[['이동 속도', 0], ['공 속도', 1], ['공 잡기', 2], ['구르기', 3]].map(([n, i]) => `<tr><td>${n}</td>${[1, 2, 3].map(s => `<td>${w1(s, i)}</td>`).join('')}</tr>`).join('')}</table>
     ${k === 'rich' ? li('★1 🚁 헬기', '8초마다 상대 코트에 돈다발 미사일 3발. 맞으면 하트 1개') + li('★2 🕶️ 경호원', '8초마다 공을 한 번 막고, 가끔 돈가방을 던져요. 맞으면 1초 기절') + li('★3 💰 골드머니슛', STAR3_TXT.rich) + li('쓰는 때', '모두 내 하트가 1개가 되어 영역이 펼쳐진 뒤에 나와요') : li('★3 영역 기술', hid ? '???' : STAR3_TXT[k])}
-    ${li('★3 하트', '1개 더 들고 시작하고, 회복하면 최대 하트를 넘어서도 쌓여요')}${k === 'rich' || STAR3_NOSHIELD.includes(k) ? '' : li('★3 보호막', '20초마다 공을 한 번 막아 줘요')}
+    ${li('★3 하트', '1개 더 들고 시작하고, 회복하면 최대 하트를 넘어 +10까지 쌓여요')}${k === 'rich' || STAR3_NOSHIELD.includes(k) ? '' : li('★3 보호막', '20초마다 공을 한 번 막아 줘요')}
   </div>`;
 }
 function forgeSetLine(k) {
