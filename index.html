@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta name="game-ver" content="204">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>공을가져가</title>
 <meta name="description" content="3D 캐릭터로 즐기는 피구 게임입니다. 화면을 터치해 공을 주고받고, 포인트로 옷과 아이템을 모읍니다.">
@@ -532,7 +533,8 @@ const INTRO = { KEY: 'uriban_intro', on: false, off: false };
   // 친구와 함께 하던 중에 새로고침했으면 인트로 없이 바로 방으로 돌아가요
   const slot = /[?&]slot=(\w+)/.exec(location.search); let back = false;
   try { const r = JSON.parse(get('uriban_dodgeball_v1' + (slot ? '_' + slot[1] : '') + '_room') || 'null'); back = !!(r && r.room && r.seat && Date.now() - r.t < 3 * 3600e3); } catch (e) {}
-  if (INTRO.off || back) return;
+  let upd = false; try { upd = Date.now() - (+sessionStorage.getItem('uriban_upd_ok') || 0) < 60000; } catch (e) {}
+  if (INTRO.off || back || upd) return;
   const ov = document.getElementById('introOv'), v = document.createElement('video');
   let ended = false, guard = 0;
   const end = () => {
@@ -8120,6 +8122,25 @@ const entranceFx = rep('entranceFx', p => {
 
 /* ================= BALL LOGIC ================= */
 const CATCH_SLACK = .04;
+// v203 장판 공격(해·로드롤러·벼락·슈퍼카·헬기·돈가방·무량공처·호박): 같은 팀에 같은 장판을 쓰는 사람이 여럿이면 번갈아 써서, 떨어지는 양은 한 명일 때와 같아요
+const areaKind = {
+  slash: q => q.sukunaPow && q.skillOn, bolt: q => q.setBonus === 'dragonk' && q.dragonPow && q.skillOn && !q.out, gojo: q => q.gojoPow && q.skillOn,
+  car: q => q.setBonus === 'rich' && q.skillOn, heli: q => q.setBonus === 'rich' && q.skillOn && (q.richLv | 0) >= 1, bag: q => q.setBonus === 'rich' && q.skillOn && (q.richLv | 0) >= 2 && !q.out, pump: q => q.pumpkinT > 0,
+  roll: q => q.setBonus === 'dio' && (q.dioMid || q.skillOn) && !(q.out && !q.skillOn)
+};
+const areaMates = (team, k) => G.players.filter(q => q.team === team && !q.isBoss && !q.maho && !q.gone && areaKind[k](q));
+const areaN = (p, k) => p.isBoss ? 1 : Math.max(1, areaMates(p.team, k).length);
+function areaTurn(p, k, key) {   // 방금 쓴 사람 다음 차례까지 간격을 벌려요
+  if (p.isBoss) return; const m = areaMates(p.team, k); if (m.length < 2) return;
+  m.filter(q => q !== p).sort((a, b) => (a[key] || 0) - (b[key] || 0)).forEach((q, i) => { q[key] = Math.max(q[key] || 0, p[key] * (i + 1) / m.length); });
+}
+// 상대 팀에 장판을 쓰는 사람이 둘 이상이면, 장판에 한 번 맞은 뒤 기절이 풀리고 2초 동안은 다른 장판에 맞지 않아요 (보스의 장판은 그대로)
+const AREA_SAFE = 2, AREA_HURT = ['slash', 'bolt', 'gojo', 'car', 'heli', 'roll'];
+function areaSafe(q, team) {
+  if (!(q.areaT > G.t)) return false;
+  return G.players.filter(o => o.team === team && !o.isBoss && !o.maho && !o.gone && AREA_HURT.some(k => areaKind[k](o))).length > 1;
+}
+const areaMark = (q, stun) => { q.areaT = G.t + stun + AREA_SAFE; };
 const GRACE = .25;   // 분신 공이 다른 기기 친구 앞에서 기다려 주는 시간 (이 값이 빠져 있어서 여럿이 할 때 유령·공허 분신 공이 닿으면 게임이 멈췄어요)
 // 친구 화면이 늦는 시간 (보낸 신호로 잰 편도 지연 x2 + 화면 보간)
 const netWait = p => clamp(2 * (p.netLag == null ? .04 : p.netLag) + .07, .1, .22);
@@ -9420,7 +9441,7 @@ function domainTick(dt) {
       G.players.forEach(p => {
         if (p.team === c.team || p.out || c.hit.has(p) || p.vanishT > 0) return;
         if (Math.abs(p.pos.x - c.x) < hx * (p.sz || 1) && Math.abs(p.pos.z - c.z) < hz * (p.sz || 1)) {
-          c.hit.add(p); if (saiBlock(p)) return; p.carStun = 1;
+          c.hit.add(p); if (areaSafe(p, c.team) || saiBlock(p)) return; areaMark(p, c.st); p.carStun = 1;
           stunFx(p, '😵 차에 부딪혀 ' + c.st + '초 기절!', c.st);
         }
       });
@@ -9430,9 +9451,9 @@ function domainTick(dt) {
   // the billionaire's domain sends a car down vertical or horizontal lanes every 2.1 seconds (also while out as defender)
   if (!NET.guest && G.running && !(G.countdown > 0) && !(G.intro > 0) && !G.over) G.players.forEach(p => {
     if (p.setBonus !== 'rich' || !p.skillOn) return;
-    p.carT = (p.carT === undefined ? .6 : p.carT) - dt;
+    p.carT = (p.carT === undefined ? .6 : p.carT) - dt / areaN(p, 'car');
     if (p.carT <= 0) {
-      p.carT = 2.1;
+      p.carT = 2.1; areaTurn(p, 'car', 'carT');
       const es = -sideOf(p.team), used = new Set();
       // usually one car; now and then (CAR_DOUBLE) two cars on different lanes at once
       const n = Math.random() < CAR_DOUBLE ? 2 : 1;
@@ -9551,11 +9572,11 @@ function richBombHit(bm) {
   G.players.forEach(q => {
     if (q.team === bm.team || q.out || q.vanishT > 0 || q.invuln > 0) return;
     if (Math.hypot(q.pos.x - bm.x, q.pos.z - bm.z) > RICH_BOMB_R * Math.max(1, q.sz || 1)) return;
-    if (saiBlock(q)) return;
+    if (areaSafe(q, bm.team) || saiBlock(q)) return;
     if (q.gojoBarrierMesh && q.gojoBarrierMesh.visible) return;
     if (q.shield > 0) { q.shield = 0; say(q, ['s', '보호막이 막아 줬어요!'], ['s', q.name + '의 보호막!']); return; }
     if (fireBlock(q) || spaceBlock(q)) return;
-    q.hearts -= 1; q.invuln = 1.0; try { SFX.hit(); } catch (e) {}
+    q.hearts -= 1; q.invuln = 1.0; areaMark(q, 0); try { SFX.hit(); } catch (e) {}
     say(q, ['t', '💸 돈다발 미사일! 하트 ' + Math.max(0, q.hearts) + '개'], ['s', '💸 ' + q.name + ' 돈다발 미사일에 맞았어요!']);
     if (q.isBoss) bossSkillCheck(q); else if (q.setBonus && q.hearts === 1) setSkillCheck(q);
     if (q.hearts <= 0) setOut(q);
@@ -9639,8 +9660,8 @@ function richStarTick(dt) {
         scene.remove(bg.m); scene.remove(bg.mk); bg.dead = true; boomRing(bg.x, bg.z, '#ffd23f', 1.8, .35);
         if (!NET.guest) G.players.forEach(q => {
           if (q.team === bg.team || q.out || q.vanishT > 0 || Math.hypot(q.pos.x - bg.x, q.pos.z - bg.z) > RICH_BAG_R * Math.max(1, q.sz || 1)) return;
-          if (saiBlock(q)) return;
-          q.carStun = 0; stunFx(q, '💼 경호원 돈가방에 1초 기절!', 1);
+          if (areaSafe(q, bg.team) || saiBlock(q)) return;
+          areaMark(q, 1); q.carStun = 0; stunFx(q, '💼 경호원 돈가방에 1초 기절!', 1);
         });
       }
     });
@@ -9651,9 +9672,9 @@ function richStarTick(dt) {
     if (p.setBonus !== 'rich' || !p.skillOn || !((p.richLv | 0) >= 1)) return;
     const es = -sideOf(p.team);
     // ★1 헬기
-    p.heliT = (p.heliT === undefined ? 2.5 : p.heliT) - dt;
+    p.heliT = (p.heliT === undefined ? 2.5 : p.heliT) - dt / areaN(p, 'heli');
     if (p.heliT <= 0) {
-      p.heliT = RICH_HELI_GAP;
+      p.heliT = RICH_HELI_GAP; areaTurn(p, 'heli', 'heliT');
       const dir = Math.random() < .5 ? 1 : -1, list = [];
       const foes = G.players.filter(q => q.team !== p.team && !q.out && !(q.vanishT > 0)).sort(() => Math.random() - .5);
       for (let n = 0; n < 3; n++) {
@@ -9676,9 +9697,9 @@ function richStarTick(dt) {
           p.guardCD = RICH_GUARD_BLOCK; b.live = false; b.vel.set(-b.vel.x * .2, 4, -b.vel.z * .2); b.homing = 0;
           richGuardBlockFx(p, NaN, NaN); say(p, ['s', '🕶️ 경호원이 공을 막았어요!'], ['s', '🕶️ ' + p.name + '의 경호원이 막았어요!']);
         }
-        p.guardAtk -= dt;
+        p.guardAtk -= dt / areaN(p, 'bag');
         if (p.guardAtk <= 0) {
-          p.guardAtk = RICH_GUARD_ATK;
+          p.guardAtk = RICH_GUARD_ATK; areaTurn(p, 'bag', 'guardAtk');
           const q = pick(G.players.filter(q => q.team !== p.team && !q.out && !(q.vanishT > 0)));
           if (q) richGuardBag(p, +q.pos.x.toFixed(2), +q.pos.z.toFixed(2));
         }
@@ -9994,19 +10015,19 @@ function dragonVoidTick(dt) {
       if (p.pearlCD > 0) p.pearlCD -= dt;
       if (p.setBonus === 'sukuna2' && !(G.tw && p === G.me && !p.skillOn) && !p.isBoss && !p.out && p.hearts <= 2 && p.hearts > 0 && !p.mahoSummoned) { p.mahoSummoned = true; mahoSummonSpawn(p, p.st3 ? 10 : 7); }
       if (p.sukunaPow && p.skillOn && (!p.out || !p.isBoss)) {
-        p.slashT = (p.slashT === undefined ? 2.5 : p.slashT) - dt;
+        p.slashT = (p.slashT === undefined ? 2.5 : p.slashT) - dt / areaN(p, 'slash');
         if (p.slashT <= 0) {
           p.slashT = p.spaceSlashPow ? (p.isBoss ? 3.8 : x15(p) > 1 ? 4 : 4.5) : (p.isBoss ? (p.st3 ? 2.5 : 3.2) : p.st3 ? (x15(p) > 1 ? 2.2 : 2.5) : x15(p) > 1 ? 3 : 3.5);
           const es = -sideOf(p.team);
           const cnt = 2;
           for (let k = 0; k < cnt; k++) (p.spaceSlashPow ? riftSpawn : sukunaSlashSpawn)(es * rnd(2, COURT.hx - 1.5), rnd(-COURT.hz + 1.5, COURT.hz - 1.5), p.team);
-          p.lastSlashAt = G.t;
+          p.lastSlashAt = G.t; areaTurn(p, 'slash', 'slashT');
         }
       }
       if (!p.isBoss && p.setBonus === 'dragonk' && p.dragonPow && p.skillOn && !p.out) {
-        p.boltT = (p.boltT === undefined ? 3 : p.boltT) - dt;
+        p.boltT = (p.boltT === undefined ? 3 : p.boltT) - dt / areaN(p, 'bolt');
         if (p.boltT <= 0) {
-          p.boltT = 8;
+          p.boltT = 8; areaTurn(p, 'bolt', 'boltT');
           const es = -sideOf(p.team);
           for (let k = 0; k < 2; k++) skyBoltSpawn(es * rnd(2, COURT.hx - 1.5), rnd(-COURT.hz + 1.5, COURT.hz - 1.5), p.team);
         }
@@ -10031,7 +10052,7 @@ function dragonVoidTick(dt) {
           skyBoltHit(sb.x, sb.z);
           G.players.forEach(q => {
             if (q.team === sb.team || q.out || q.vanishT > 0) return;
-            if (Math.hypot(q.pos.x - sb.x, q.pos.z - sb.z) < 1.85 && !saiBlock(q)) { q.carStun = 0; stunFx(q, '⚡ 천둥 벼락에 1.5초 기절!', 1.5); }
+            if (Math.hypot(q.pos.x - sb.x, q.pos.z - sb.z) < 1.85 && !areaSafe(q, sb.team) && !saiBlock(q)) { areaMark(q, 1.5); q.carStun = 0; stunFx(q, '⚡ 천둥 벼락에 1.5초 기절!', 1.5); }
           });
         }
       }
@@ -10050,6 +10071,7 @@ function dragonVoidTick(dt) {
             if (q.team === ss.team || q.out || q.vanishT > 0) return;
             if (Math.hypot(q.pos.x - ss.x, q.pos.z - ss.z) < 2.5) {
               if (saiImmune(q)) { saiHard(q); return; }
+              if (areaSafe(q, ss.team)) return; areaMark(q, 1.5);
               q.carStun = 0; stunFx(q, (ss.rift ? '⚔️ 해(解) 참격에 1.5초 기절!' : '⛩️ 복마어주자 참격에 1.5초 기절!'), 1.5);
               if (Math.random() < .45 && q.invuln <= 0 && !fireBlock(q) && !spaceBlock(q)) {
                 q.hearts--; q.invuln = .8; SFX.hit(); if (ss.rift) spaceCut(q); else slashCut(q);
@@ -10325,6 +10347,7 @@ function cloneTick(dt) {
     c.t += dt;
     if (!c.grace) { c.vel.y -= 7 * dt; c.pos.addScaledVector(c.vel, dt); }
     const q = c.tgt;
+    if (q && c.volley && c.volley.has(q) && !c.grace) c.noHome = true;   // v203
     if (q && !q.out && !c.noHome && !c.grace) {
       if (c.chase) { const sp = Math.max(12, c.vel.length()); const d = V(q.pos.x - c.pos.x, 1.05 * q.sz - c.pos.y, q.pos.z - c.pos.z); if (d.length() > .5) c.vel.copy(d.normalize().multiplyScalar(sp)); }
       else {
@@ -11242,8 +11265,8 @@ function tickMahoragaAllies(dt) {
         m.atkT -= dt;
         if (m.atkT <= 0) {
           const ow = m.owner, since = G.t - (ow.lastSlashAt === undefined ? -99 : ow.lastSlashAt);
-          const soon = ow.sukunaPow && ow.skillOn && ow.slashT !== undefined && ow.slashT < MAHO_WARN + .3;
-          if (since + MAHO_WARN < MAHO_SLASH_GAP || soon) { m.atkT = soon ? ow.slashT + MAHO_SLASH_GAP - MAHO_WARN + .05 : MAHO_SLASH_GAP - MAHO_WARN - since + .05; }   // v90: 베는 때가 해(참격) 뒤 1.5초 넘게, 다음 해보다 먼저
+          const owT = ow.slashT === undefined ? undefined : ow.slashT * areaN(ow, 'slash'), soon = ow.sukunaPow && ow.skillOn && owT !== undefined && owT < MAHO_WARN + .3;
+          if (since + MAHO_WARN < MAHO_SLASH_GAP || soon) { m.atkT = soon ? owT + MAHO_SLASH_GAP - MAHO_WARN + .05 : MAHO_SLASH_GAP - MAHO_WARN - since + .05; }   // v90: 베는 때가 해(참격) 뒤 1.5초 넘게, 다음 해보다 먼저
           else {
           m.atkT = MAHO_GAP;
           let lz = m.counterZ; m.counterZ = null;
@@ -11957,16 +11980,16 @@ function gojoTick(dt) {
         const nx = s * rnd(2.2, COURT.hx - 1.2), nz = rnd(-COURT.hz + 1.2, COURT.hz - 1.2);
         gojoTeleport(p, nx, nz);
       }
-      p.gojoDomT = (p.gojoDomT === undefined ? 4.5 : p.gojoDomT) - dt;
+      p.gojoDomT = (p.gojoDomT === undefined ? 4.5 : p.gojoDomT) - dt / areaN(p, 'gojo');
       if (p.gojoDomT <= 0) {
-        p.gojoDomT = p.isBoss ? 6.5 : 8.0 / x15(p);
+        p.gojoDomT = p.isBoss ? 6.5 : 8.0 / x15(p); areaTurn(p, 'gojo', 'gojoDomT');
         const es = -sideOf(p.team), cx = es * 5, cz = 0;
         gojoDomainPulse(p, cx, cz);
         G.players.forEach(q => {
           if (q.team === p.team || q.out || q.vanishT > 0 || q.invuln > 0) return;
           if (Math.hypot(q.pos.x - cx, q.pos.z - cz) < 4.5) {
-            if (saiBlock(q)) return;
-            q.carStun = 0;
+            if (areaSafe(q, p.team) || saiBlock(q)) return;
+            areaMark(q, (p.st3 ? 2 : 1.5) * x15(p)); q.carStun = 0;
             stunFx(q, '무량공처', (p.st3 ? 2 : 1.5) * x15(p));
           }
         });
@@ -12989,12 +13012,12 @@ function dioRollerTick(dt) {   // 방장 화면: 떨어지는 순간과 폭발�
   if (r.hit && r.t >= DIO_ROLL.warn + DIO_ROLL.fall + DIO_ROLL.boom) { DIO_STATE.roller = null; foes().forEach(q => { if (Math.hypot(q.pos.x - r.tx, q.pos.z - r.tz) <= 3 && !(q.rollT > 0)) push(q, 2); }); }
 }
 function dioRollerHurt(q, th) {   // 하트 2개 + 1초 기절 (보호막·장벽은 막아요)
-  if (q.invuln > 0) return false;
+  if (q.invuln > 0 || (th && areaSafe(q, th.team))) return false;
   if (q.gojoBarrierMesh && q.gojoBarrierMesh.visible) return false;
   if (saiBlock(q)) return false;
   if (q.shield > 0) { q.shield = 0; say(q, ['s', '보호막이 막아 줬어요!'], ['s', q.name + '의 보호막!']); return false; }
   if (fireBlock(q) || spaceBlock(q)) return false;
-  q.hearts -= 2; q.invuln = 1.2; SFX.hit(); if (th && th.st) th.st.hits++;
+  areaMark(q, DIO_ROLL.stun); q.hearts -= 2; q.invuln = 1.2; SFX.hit(); if (th && th.st) th.st.hits++;
   say(q, ['t', '🚧 로드롤러에 깔렸어요! 하트 ' + Math.max(0, q.hearts) + '개'], ['s', '🚧 ' + q.name + ' 로드롤러에 깔렸어요!']);
   if (q.isBoss) bossSkillCheck(q); else if (q.setBonus && q.hearts === 1) setSkillCheck(q);
   if (q.hearts <= 0) setOut(q); else { q.carStun = 0; stunFx(q, '🚧 로드롤러에 깔렸어요! 하트 ' + q.hearts + '개', DIO_ROLL.stun); }
@@ -13054,26 +13077,34 @@ const dioMidOn = rep('dioMidOn', function (p) {
   const mine = !p.isBoss && G.me && p.team === G.me.team;
   skillBanner(p.isBoss ? '🚧 디오가 로드롤러를 꺼냈어요!' : p === G.me ? '🚧 로드롤러를 꺼냈어요!' : '🚧 ' + p.name + '의 로드롤러!', mine ? '이제 상대 코트에 로드롤러가 떨어져요' : '빨간 원이 보이면 원 밖으로 피해요', '#c79a00');
 });
+function dioRollTurn(p, cd) {   // v203: 같은 팀 디오끼리 로드롤러를 번갈아 떨어뜨려요
+  if (!p || p.isBoss) return; const m = areaMates(p.team, 'roll').filter(q => !q.skillOn), n = m.length + (dioHas(p.team) ? 1 : 0); if (n < 2) return; let i = 1;
+  if (!p.skillOn && dioHas(p.team)) { if (DIO_STATE.team === p.team) DIO_STATE.rollerCd = Math.max(DIO_STATE.rollerCd, cd / n); else if (DIO_STATE.other) DIO_STATE.other.rollerCd = Math.max(DIO_STATE.other.rollerCd, cd / n); i = 2; }
+  m.filter(q => q !== p && !q.skillOn).sort((a, b) => (a.dioRollCd || 0) - (b.dioRollCd || 0)).forEach(q => { q.dioRollCd = Math.max(q.dioRollCd || 0, cd * i++ / n); });
+}
 function dioMidTick(dt) {   // 영역 전 로드롤러: 보스는 체력 10 이하, 세트를 입은 사람은 하트 2개 이하
   if (!G.running || G.countdown > 0 || G.intro > 0) return;
   for (const p of G.players) {
     if (!dioCaster(p) || p.out || p.skillOn) continue;
     if (!p.dioMid && !p.isBoss && p.hearts <= 2 && p.hearts > 0 && !(G.tw && p === G.me)) dioMidOn(p);
     if (!p.dioMid) continue;
-    p.dioRollCd -= dt; if (p.dioRollCd > 0 || DIO_STATE.roller || DIO_STATE.late || !dioFree()) continue;
+    p.dioRollCd -= dt / dioMidN(p); if (p.dioRollCd > 0 || DIO_STATE.roller || DIO_STATE.late || !dioFree()) continue;
     const foes = G.players.filter(q => q.team !== p.team && !q.out && !q.gone); if (!foes.length) continue;
-    p.dioRollCd = p.st3 ? DIO_ROLL.cd3 : DIO_ROLL.cd; const foe = pick(foes); spawnDioRoller(foe.pos.x, foe.pos.z, p.team, foe);
+    p.dioRollCd = p.st3 ? DIO_ROLL.cd3 : DIO_ROLL.cd; dioRollTurn(p, p.dioRollCd); const foe = pick(foes); spawnDioRoller(foe.pos.x, foe.pos.z, p.team, foe);
   }
 }
+// 영역을 편 디오들은 시계 하나를 함께 쓰고, 아직 영역 전인 디오만 따로 세요
+const dioMidN = p => p.isBoss ? 1 : Math.max(1, areaMates(p.team, 'roll').filter(q => !q.skillOn).length + (dioHas(p.team) ? 1 : 0));
+const dioRollN = c => c.isBoss ? 1 : 1 + areaMates(c.team, 'roll').filter(q => !q.skillOn).length;
 const dioTeamCaster = () => G.players.find(q => q.team === DIO_STATE.team && (!q.out || !q.isBoss) && dioCaster(q));
 function dioCdTick(dt, caster) {
   if (!DIO_STATE.pending) DIO_STATE.stopCd -= dt;   // v138 15초마다 멈추지 않고, 공을 던질 때만 멈춰요
   if (!DIO_STATE.roller && caster && !DIO_STATE.pending && !DIO_STATE.late) {
-    DIO_STATE.rollerCd -= dt;
+    DIO_STATE.rollerCd -= dt / dioRollN(caster);
     if (DIO_STATE.rollerCd <= 0 && !caster.isBoss && !caster.out && DIO_STATE.stopCd <= 2 && (DIO_STATE.rollHold || 0) < 8) DIO_STATE.rollHold = (DIO_STATE.rollHold || 0) + dt;
     else if (DIO_STATE.rollerCd <= 0) {
       DIO_STATE.rollHold = 0;
-      DIO_STATE.rollerCd = DIO_STATE.star3 ? DIO_ROLL.cd3 : DIO_ROLL.cd;
+      DIO_STATE.rollerCd = DIO_STATE.star3 ? DIO_ROLL.cd3 : DIO_ROLL.cd; dioRollTurn(caster, DIO_STATE.rollerCd);
       const foes = G.players.filter(q => q.team !== DIO_STATE.team && !q.out && !q.gone), foe = foes.length ? pick(foes) : null;
       const es = -sideOf(DIO_STATE.team);
       spawnDioRoller(foe ? foe.pos.x : es * 5, foe ? foe.pos.z : 0, DIO_STATE.team, foe);
@@ -13229,7 +13260,7 @@ const pumpkinSlip = rep('pumpkinSlip', function (q) {
 function slipMove(p, dt) { if (!(p.slipT > 0)) return false; p.slipT -= dt; p.vel.copy(p.slipDir).multiplyScalar(6 * Math.max(.3, p.slipT / .7)); p.face += dt * 14; return true; }
 function updatePumpkins(dt) {
   // casters keep lobbing pumpkins while their skill is on
-  G.players.forEach(p => { if (p.pumpkinT && (!p.out || !p.isBoss)) { p.pumpkinT -= dt; if (p.pumpkinT <= 0) { p.pumpkinT = p.isBoss ? (p.st3 ? 3 : 6) : p.st3 ? 4 : 8; throwPumpkin(p); } } });
+  G.players.forEach(p => { if (p.pumpkinT && (!p.out || !p.isBoss)) { const pn = areaN(p, 'pump'); p.pumpkinT -= dt / pn; if (p.pumpkinT <= 0) { p.pumpkinT = p.isBoss ? (p.st3 ? 3 : 6) : p.st3 ? 4 : 8; areaTurn(p, 'pump', 'pumpkinT'); throwPumpkin(p); } } });
   pumpkinFlights(dt);
   (G.puddles || []).forEach(pd => {
     pd.life -= dt; if (pd.life < 1) pd.mesh.material.opacity = Math.max(0, pd.life);
@@ -13474,12 +13505,16 @@ function updateBall(dt) {
     if (b.grace && (!b.live || G.t - b.grace.t > 1)) { if (b.live && b.grace.vel) b.vel.copy(b.grace.vel); b.grace = null; }
     if (!b.grace) { b.vel.y -= 7 * dt; b.pos.addScaledVector(b.vel, dt); }
     if (b.splitPending && G.t - b.throwAt > .12) splitBall(b);
+    if (b.flyId !== b.throwAt) { b.flyId = b.throwAt; b.flyT = 0; }
+    if ((b.flyT += dt) > 5 && !NET.guest) { b.grace = null; b.live = false; b.pos.y = .2; b.vel.set(0, 0, 0); ballDead(); ballVisual(dt); return; }   // v203 안전장치: 5초 넘게 떠 있는 공은 떨어진 공으로 쳐요
     b.showTrail = !!(b.trail && b.thrower && (b.thrower.human || b.kind));
     ballTrail();
     if (b.live && b.thrower && b.thrower.human && !b.noHome) {
       // my shots never miss: chase the target until the last moment
       let q = b.homeT;
       if (!q || q.out) { q = null; let bd = 1e9; const va = Math.atan2(b.vel.x, b.vel.z); G.players.forEach(e => { if (e.team !== b.team && !e.out && angDiff(Math.atan2(e.pos.x - b.pos.x, e.pos.z - b.pos.z), va) < .8) { const d = e.pos.distanceTo(b.pos); if (d < bd) { bd = d; q = e; } } }); b.homeT = q; if (!q) b.noHome = true; }
+      // v203: 투명해진 유령이나 분신 공이 이미 맞힌 사람은 다시 맞지 않아요. 그 자리에서 맴돌지 않고 그대로 지나가요
+      if (q && ((b.volley && b.volley.has(q)) || (q.vanishT > 0 && Math.hypot(q.pos.x - b.pos.x, q.pos.z - b.pos.z) < 1.2 * (q.sz || 1)))) { b.homeT = q = null; b.homing = 0; b.noHome = true; }
       if (q) { const sp = Math.max(12, Math.hypot(b.vel.x, b.vel.y, b.vel.z)); const d = V(q.pos.x - b.pos.x, 1.05 * q.sz - b.pos.y, q.pos.z - b.pos.z).normalize(); b.vel.copy(d.multiplyScalar(sp)); }
     }
     else if (b.live && b.homing && b.homeT && !b.homeT.out) {
@@ -15243,6 +15278,53 @@ $('closetDone').onclick = () => {
 $('askStay').onclick = () => $('closetAsk').classList.remove('on');
 $('askLeave').onclick = () => { $('closetAsk').classList.remove('on'); showHome(); };
 
+/* ================= v204: 새 버전이 올라오면 모두 자동 새로고침 ================= */
+// 맨 위 <meta name="game-ver">의 숫자가 버전이에요. 새 파일을 올릴 때마다 이 숫자를 올려야 켜 둔 화면들이 새로고침돼요
+const BUILD = +(document.querySelector('meta[name="game-ver"]') || {}).content || 0;
+const UPD = { busy: false, going: false, cut: 0, last: 0, EVERY: 30000 };
+const updVer = t => { const m = /<meta name="game-ver" content="(\d+)">/.exec(t); return m ? +m[1] : 0; };
+// 파일 앞부분만 받아서 버전을 읽어요 (전체를 받지 않아요)
+UPD.peek = async () => {
+  const ac2 = new AbortController(), tm2 = setTimeout(() => ac2.abort(), 10000);
+  try {
+    const r = await fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store', headers: { Range: 'bytes=0-1023' }, signal: ac2.signal });
+    if (!r.ok || !r.body) return 0;
+    const rd = r.body.getReader(), td = new TextDecoder(); let t = '';
+    while (t.length < 1000) { const { done, value } = await rd.read(); if (done) break; t += td.decode(value, { stream: true }); if (updVer(t)) break; }
+    return updVer(t);
+  } catch (e) { return 0; } finally { clearTimeout(tm2); ac2.abort(); }
+};
+UPD.check = async () => {
+  if (!BUILD || UPD.busy || UPD.going || !/(\.github\.io|\.test)$/.test(location.hostname) || Date.now() - UPD.last < 3000) return;
+  UPD.busy = true; UPD.last = Date.now();
+  const v = await UPD.peek(); UPD.busy = false;
+  if (v > BUILD) UPD.go(v);
+};
+UPD.go = async v => {
+  if (UPD.going) return;
+  // 새로고침했는데도 옛 파일이 오면 30초 쉬었다가 다시 해요 (계속 새로고침만 되는 일이 없게)
+  try { const o = JSON.parse(sessionStorage.getItem('uriban_upd') || 'null'); if (o && o.v === v && Date.now() - o.t < 30000) return; } catch (e) {}
+  UPD.going = true;
+  // 새 파일을 미리 받아 두고, 정말 새 버전인지 확인한 다음에 새로고침해요
+  const here = location.pathname + location.search; let ok = false;
+  try { const ac2 = new AbortController(), tm2 = setTimeout(() => ac2.abort(), 25000); const r = await fetch(here, { cache: 'reload', signal: ac2.signal }); ok = r.ok && updVer((await r.text()).slice(0, 3000)) >= v; clearTimeout(tm2); } catch (e) {}
+  const el = document.createElement('div'); el.id = 'updOv';
+  el.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(16,28,52,.92);color:#fff;text-align:center;font-size:min(34px,6vw);padding:20px;word-break:keep-all';
+  el.innerHTML = '<div style="font-size:min(64px,12vw)">🔄</div><div>새 버전이 나왔어요!</div><div style="font-size:.7em;opacity:.9"><b class="n">3</b>초 뒤에 새 게임으로 바뀌어요</div>'; document.body.appendChild(el);
+  let n = 3; const iv = setInterval(() => {
+    n--; if (n > 0) { el.querySelector('.n').textContent = n; return; } clearInterval(iv);
+    // 하던 보스전에 쓴 티켓은 돌려줘요
+    try { if (!SAVE.admin && ((G && G.running && !G.over && !G.tw && BOSSES[OPT.diff] && !(NET.room && NET.watching)) || Date.now() - UPD.cut < 120000)) { SAVE.tickets = (SAVE.tickets || 0) + 1; persist(); } } catch (e) {}
+    try { sessionStorage.setItem('uriban_upd', JSON.stringify({ v, t: Date.now() })); sessionStorage.setItem('uriban_upd_ok', Date.now()); } catch (e) {}
+    if (ok) location.reload(); else { const q = new URLSearchParams(location.search); q.set('u', v); location.replace(location.pathname + '?' + q); }
+  }, 1000);
+};
+setInterval(() => { if (!document.hidden) UPD.check(); }, UPD.EVERY);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) UPD.check(); });
+addEventListener('pageshow', e => { if (e.persisted) UPD.check(); });
+setTimeout(() => UPD.check(), 1500);
+try { const o = JSON.parse(sessionStorage.getItem('uriban_upd') || 'null'); if (o && o.v <= BUILD) { sessionStorage.removeItem('uriban_upd'); setTimeout(() => toastL('✨ 새 버전으로 바뀌었어요!', 2.2), 600); } } catch (e) {}
+
 /* ================= MULTIPLAYER: CONNECTION ================= */
 // ⬇️ 선생님: Firebase에서 받은 설정값을 아래 null 자리에 붙여 넣으세요. (안내문 참고)
 // 예) const FIREBASE_CONFIG = { apiKey: "...", authDomain: "...", databaseURL: "https://....firebasedatabase.app", projectId: "...", appId: "..." };
@@ -15342,7 +15424,7 @@ function uniqueName(base, seats, mySeat) {
   for (let k = 2; ; k++) if (!used.has(base + k)) return base + k;
 }
 function mySeatInfo(team) {
-  return { name: NET.myName || (SAVE.name || '').trim() || '친구', look: safeLook(SAVE.look), team: team || 0, tix: SAVE.admin ? 99 : (SAVE.tickets || 0), admin: SAVE.admin ? 1 : 0, ts: Date.now() };
+  return { name: NET.myName || (SAVE.name || '').trim() || '친구', look: safeLook(SAVE.look), team: team || 0, tix: SAVE.admin ? 99 : (SAVE.tickets || 0), admin: SAVE.admin ? 1 : 0, v: BUILD, ts: Date.now() };
 }
 function openMulti() {
   if (!(SAVE.name || '').trim()) { toastL('먼저 내 이름을 입력해 주세요!'); $('nameIn').focus(); return; }
@@ -15373,6 +15455,7 @@ $('mpJoin').onclick = async () => {
     const room = await withTimeout(db.get('rooms/' + code), 8000);
     if (!room || !room.host || roomDead(room)) { $('mpMsg').textContent = code + '번 방이 없어요. 번호를 다시 확인해 주세요'; dbRest(); return; }
     const seats = room.seats || {}, n = Object.keys(seats).length;
+    { const hv = ((seats[room.host] || {}).v) | 0; if (hv !== BUILD) { $('mpMsg').textContent = hv > BUILD ? '새 버전이 나왔어요. 새로고침하고 다시 들어와 주세요' : '방장 게임이 옛 버전이에요. 방장이 새로고침하고 방을 다시 만들어야 해요'; dbRest(); UPD.check(); return; } }   // v204
     if (n >= 8) { $('mpMsg').textContent = '방이 꽉 찼어요 (최대 8명)'; dbRest(); return; }
     const t0 = Object.values(seats).filter(s => s.team === 0).length, t1 = n - t0;
     const team = room.opts && room.opts.mode === 'vs' && t1 < t0 ? 1 : 0;
@@ -15563,6 +15646,7 @@ function renderRoom() {
 function escapeHtml(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function roomProblem() {
   const o = NET.opts || {}, seats = seatList();
+  { const old = seats.filter(s => (s.v | 0) !== BUILD); if (old.length) return old.map(s => s.name).join(', ') + ' 게임이 옛 버전이에요. 새로고침하고 다시 들어와야 해요'; }   // v204
   if (o.mode === 'vs') {
     const n0 = seats.filter(s => s.team === 0).length, n1 = seats.length - n0;
     if (n0 > 4 || n1 > 4) return '한 팀은 4명까지예요. 팀을 나눠 주세요';
@@ -15592,7 +15676,8 @@ function leaveRoom() {
 function roomClosed() {
   const inMatch = G && G.running && !G.over && NET.inGame;   // v107: 방장도 경기를 제대로 끝내요
   if (G) G.paused = false;
-  leaveRoom();
+  if (inMatch && BOSSES[OPT.diff]) UPD.cut = Date.now();
+  leaveRoom(); UPD.check();
   if (inMatch) endMatch(null, true);
   showHome(); toastL('방장이 방을 닫았어요', 2.4);
 }
