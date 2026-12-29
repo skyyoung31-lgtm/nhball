@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="game-ver" content="204">
+<meta name="game-ver" content="205">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>공을가져가</title>
 <meta name="description" content="3D 캐릭터로 즐기는 피구 게임입니다. 화면을 터치해 공을 주고받고, 포인트로 옷과 아이템을 모읍니다.">
@@ -403,7 +403,7 @@ body:has(#sHome.on) #patchBtn{display:block}#patchBtn.new::after{content:'N';pos
 body:has(.screen.on) #toast,body:has(.screen.on) #smallToast{z-index:60}body:has(.screen.on) #smallToast{background:rgba(35,50,79,.94);white-space:normal;width:max-content;max-width:88vw;text-align:center;word-break:keep-all}
 button,a,input,label,summary{touch-action:manipulation}html.zoomed,html.zoomed *{touch-action:pinch-zoom!important}#zoomBack{display:none;position:fixed;z-index:400;transform-origin:50% 0;border:0;border-radius:999px;padding:12px 20px;font:inherit;font-size:18px;color:#fff;background:#23324f;box-shadow:0 3px 10px #0006;white-space:nowrap}html.zoomed #zoomBack{display:block}
 #giftBtn.done,#xgBtn.done{opacity:.62;filter:saturate(.45)}
-#ptCard,#xgCard{box-sizing:border-box;overflow:auto;touch-action:pan-y;max-height:94vh;width:min(860px,95vw)}body:has(#ptAsk.on) :is(#muteBtn,#introBtn,#patchBtn),body:has(#xgAsk.on) :is(#muteBtn,#introBtn,#patchBtn){display:none!important}#ptCard>.row,#xgCard>.row{position:sticky;bottom:-26px;z-index:2;padding:10px 0 26px;margin-bottom:-20px;background:linear-gradient(#fff0,#fff 22%)}#ptCard h2{text-align:center;margin:2px 0 10px}
+#ptCard,#xgCard{box-sizing:border-box;overflow:auto;touch-action:pan-y;max-height:94vh;width:min(860px,95vw)}body:has(#ptAsk.on) :is(#muteBtn,#introBtn,#patchBtn),body:has(#xgAsk.on) :is(#muteBtn,#introBtn,#patchBtn){display:none!important}#nwCard>.row,#ptCard>.row,#xgCard>.row{position:sticky;bottom:-26px;z-index:2;padding:10px 0 26px;margin-bottom:-20px;background:linear-gradient(#fff0,#fff 22%)}#ptCard h2{text-align:center;margin:2px 0 10px}
 .ptS{background:#f4f8ff;border-radius:16px;padding:10px 14px;margin:8px 0;font-size:17px;line-height:1.5;text-align:left}.ptS h3{margin:0 0 4px;font-weight:400;font-size:21px;color:#1d4fb8}.ptS b{font-weight:400;color:#c62828}
 .ptF{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}.ptF div{background:#fff;border:3px solid var(--c);border-radius:14px;text-align:center;padding:8px 4px;font-size:15px;line-height:1.35}.ptF strong{display:block;font-weight:400;font-size:19px;color:#23324f}.ptF i{display:block;font-style:normal;color:#8a93a5;font-size:14px}.ptF em{font-style:normal;color:#c98a00;font-size:18px}
 .ptB{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.ptB div{background:#2a1430;color:#fff;border-radius:14px;padding:10px 12px;text-align:center;font-size:16px;line-height:1.45}.ptB strong{font-weight:400;font-size:20px;display:block;color:#ffd84a}.ptB u{text-decoration:none;font-size:21px;color:#ff9aa8}.ptB small{display:block;font-size:14px;color:#cdb6d6}.ptB span{display:inline-block;margin-top:4px;background:#ffffff22;border-radius:999px;padding:2px 12px;font-size:14px}
@@ -755,6 +755,7 @@ const INTRO = { KEY: 'uriban_intro', on: false, off: false };
   <div class="row"><button class="btn gray" id="giftLater">나중에</button><button class="btn r" id="giftTake" disabled>세트를 골라 주세요</button></div>
 </div></div>
 <div id="gcAsk" class="quitAsk"><div class="card" style="text-align:center"><h2>🎁 초기화 보상</h2><div style="font-size:17px;color:#5a6b88;margin-bottom:8px">선생님께 받은 코드를 입력해 주세요.</div><input id="gcIn" class="nameIn" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="코드 입력"><div id="gcMsg" style="font-size:16px;color:#c62828;min-height:22px;margin-top:6px"></div><div class="row"><button class="btn gray" id="gcNo">닫기</button><button class="btn g" id="gcOk">확인</button></div></div></div>
+<div id="nwAsk" class="quitAsk"><div class="card" id="nwCard" style="box-sizing:border-box;text-align:center;width:min(560px,94vw);max-height:94vh;overflow:auto;touch-action:pan-y;word-break:keep-all"></div></div>
 <div id="ptAsk" class="quitAsk"><div class="card" id="ptCard"></div></div>
 <div id="xgAsk" class="quitAsk"><div class="card" id="xgCard">
   <h2>🎄 크리스마스 선물이에요!</h2><p>받으면 <b style="font-weight:400;color:#c8102e">두 세트를 모두</b> 드려요. 지금 입을 세트를 골라 주세요.</p>
@@ -15325,6 +15326,27 @@ addEventListener('pageshow', e => { if (e.persisted) UPD.check(); });
 setTimeout(() => UPD.check(), 1500);
 try { const o = JSON.parse(sessionStorage.getItem('uriban_upd') || 'null'); if (o && o.v <= BUILD) { sessionStorage.removeItem('uriban_upd'); setTimeout(() => toastL('✨ 새 버전으로 바뀌었어요!', 2.2), 600); } } catch (e) {}
 
+// v205 업데이트 안내창: 버전마다 기기에서 한 번만 (글을 바꾸려면 NEWS만 고치면 돼요)
+const NEWS = ['장판 공격(해·로드롤러·벼락 등)은 같은 팀이 여럿 써도 <b>번갈아</b> 떨어져요', '유령 공이 몸에 끼이던 버그를 고쳤어요', '이제 새 버전이 나오면 <b>저절로 새로고침</b>돼요'];
+const NEWS_KEY = SKEY + '_news';
+function newsSeen() { try { return +localStorage.getItem(NEWS_KEY) || 0; } catch (e) { return BUILD; } }
+function newsShow() {
+  $('nwCard').innerHTML = `<h2>🔄 게임이 업데이트됐어요!</h2>
+    <div style="text-align:left;font-size:18px;line-height:1.5;margin:6px 0 12px">${NEWS.map(t => '<div style="margin:4px 0">✅ ' + t + '</div>').join('')}</div>
+    <div style="background:#fff3d6;color:#6b4a00;border-radius:14px;padding:12px 14px;font-size:18px;line-height:1.5">📢 <b>친구와 함께 하려면 모두 새로고침해야 해요!</b><br>친구에게 “게임 창을 닫았다가 다시 열어!”라고 알려 주세요.<br>코인과 아이템은 그대로예요.</div>
+    <div style="font-size:15px;color:#6b7a90;margin:8px 0">지금 내 버전: <b>v${BUILD}</b></div>
+    <div class="row"><button class="btn gray" id="nwRe">🔄 새로고침</button><button class="btn" id="nwOk">확인했어요</button></div>`;
+  $('nwAsk').classList.add('on'); $('nwCard').scrollTop = 0;
+  const seen = () => { try { localStorage.setItem(NEWS_KEY, BUILD); } catch (e) {} };
+  $('nwOk').onclick = () => { seen(); $('nwAsk').classList.remove('on'); try { SFX.click(); } catch (e) {} setTimeout(() => xgCheck(), 200); };
+  $('nwRe').onclick = async () => { seen(); $('nwRe').disabled = true; $('nwRe').textContent = '새로고침하는 중...'; try { sessionStorage.setItem('uriban_upd_ok', Date.now()); const ac2 = new AbortController(); setTimeout(() => ac2.abort(), 8000); await (await fetch(location.pathname + location.search, { cache: 'reload', signal: ac2.signal })).text(); } catch (e) {} location.reload(); };
+}
+if (BUILD && newsSeen() < BUILD) { const nwT = setInterval(() => {
+  if (INTRO.on || UPD.going || NET.room || (G && G.running) || !$('sHome').classList.contains('on')) return;
+  if (document.querySelector('.quitAsk.on')) return;   // 다른 창이 떠 있으면 닫힌 다음에
+  clearInterval(nwT); newsShow();
+}, 150); }
+
 /* ================= MULTIPLAYER: CONNECTION ================= */
 // ⬇️ 선생님: Firebase에서 받은 설정값을 아래 null 자리에 붙여 넣으세요. (안내문 참고)
 // 예) const FIREBASE_CONFIG = { apiKey: "...", authDomain: "...", databaseURL: "https://....firebasedatabase.app", projectId: "...", appId: "..." };
@@ -15417,6 +15439,7 @@ const RP = p => 'rooms/' + NET.room + (p ? '/' + p : '');
 const MODES = { vs: '⚔️ 팀 대결', coop: '🤝 같은 팀 협동', boss: '👾 보스전 함께' };
 const randId = () => Math.random().toString(36).slice(2, 10);
 NET.subs = []; NET.seats = {}; NET.opts = null; NET.hostSeat = null;
+const OLD_TAG = '🔄새로고침! ';
 // "민수" twice in one room becomes "민수", "민수2"
 function uniqueName(base, seats, mySeat) {
   const used = new Set(Object.entries(seats || {}).filter(([id]) => id !== mySeat).map(([, s]) => s.name));
@@ -15483,7 +15506,7 @@ async function tryRejoin() {
     if (!room || !room.host || roomDead(room)) { clearRejoin(); toastL('방이 이미 닫혔어요', 2); dbRest(); return; }
     const old = (room.seats || {})[r.seat];
     NET.seat = r.seat; NET.room = r.room; NET.host = false; NET.guest = false; NET.on = true;
-    NET.myName = old ? old.name : uniqueName(r.name || (SAVE.name || '').trim() || '친구', room.seats, r.seat);
+    NET.myName = old ? String(old.name).replace(OLD_TAG, '') : uniqueName(r.name || (SAVE.name || '').trim() || '친구', room.seats, r.seat);
     await db.set(RP('seats/' + NET.seat), Object.assign(mySeatInfo(old ? old.team : (r.team || 0)), { ts: old ? old.ts : r.t }));
     db.onDisc(RP('seats/' + NET.seat)); db.onDisc(RP('in/' + NET.seat));
     saveRejoin();
@@ -15531,6 +15554,7 @@ function enterRoom() {
   NET.knownSeats = null;
   NET.subs.push(db.onValue(RP('seats'), v => {
     NET.seats = v || {};
+    if (NET.host && !NET.inGame) Object.entries(NET.seats).forEach(([id, q]) => { if (id !== NET.seat && q && (q.v | 0) !== BUILD && !String(q.name).startsWith(OLD_TAG)) { try { NET.db.update(RP('seats/' + id), { name: OLD_TAG + (q.name || '친구') }); } catch (e) {} } });   // v205
     if (NET.seats[NET.seat]) NET.mySeat = NET.seats[NET.seat];
     else if (NET.mySeat && !NET.host) setTimeout(() => { if (NET.room && NET.wasOn && !NET.host && NET.hostSeat && !NET.seats[NET.seat]) seatBack(); }, 600);
     const ids = Object.keys(NET.seats);
@@ -15646,7 +15670,7 @@ function renderRoom() {
 function escapeHtml(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function roomProblem() {
   const o = NET.opts || {}, seats = seatList();
-  { const old = seats.filter(s => (s.v | 0) !== BUILD); if (old.length) return old.map(s => s.name).join(', ') + ' 게임이 옛 버전이에요. 새로고침하고 다시 들어와야 해요'; }   // v204
+  { const old = seats.filter(s => (s.v | 0) !== BUILD); if (old.length) return old.map(s => String(s.name).replace(OLD_TAG, '')).join(', ') + ' 게임이 옛 버전이에요. 새로고침하고 다시 들어와야 해요'; }   // v204
   if (o.mode === 'vs') {
     const n0 = seats.filter(s => s.team === 0).length, n1 = seats.length - n0;
     if (n0 > 4 || n1 > 4) return '한 팀은 4명까지예요. 팀을 나눠 주세요';
@@ -17078,7 +17102,7 @@ $('gcOk').onclick = () => {
 $('gcIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('gcOk').click(); });
 $('giftTake').addEventListener('click', e => { if (!giftCodeOk) { e.stopImmediatePropagation(); $('giftAsk').classList.remove('on'); } }, true);
 $('giftBtn').onclick = () => { if (giftReady()) { if (giftCodeOk) { giftOpen(); return; } $('gcIn').value = ''; $('gcMsg').textContent = ''; $('gcAsk').classList.add('on'); $('gcIn').focus(); return; } smallToast(SAVE.gift103 ? '초기화 보상은 이미 받았어요!' : SAVE.admin ? '운영자 기기는 모든 보스가 열려 있어서 보상이 필요 없어요' : Date.now() >= GIFT_END ? '초기화 보상 기간이 끝났어요' : '보스를 이긴 기록이나 보스 아이템이 있어서 받을 수 없어요'); };
-function xgCheck() { xgSync(); if (!xgReady() || xgLater || NET.room || (G && G.running) || !$('sHome').classList.contains('on')) return; if (INTRO.on || $('giftAsk').classList.contains('on') || $('gcAsk').classList.contains('on') || $('ptAsk').classList.contains('on')) { clearTimeout(xgCheck.t); xgCheck.t = setTimeout(xgCheck, 600); return; } if (!$('xgAsk').classList.contains('on')) xgOpen(); }
+function xgCheck() { xgSync(); if (BUILD && newsSeen() < BUILD) return; if (!xgReady() || xgLater || NET.room || (G && G.running) || !$('sHome').classList.contains('on')) return; if (INTRO.on || $('giftAsk').classList.contains('on') || $('gcAsk').classList.contains('on') || $('ptAsk').classList.contains('on')) { clearTimeout(xgCheck.t); xgCheck.t = setTimeout(xgCheck, 600); return; } if (!$('xgAsk').classList.contains('on')) xgOpen(); }
 function xgOpen() {
   const row = $('xgRow'); row.innerHTML = ''; const sel = g => { xgPick = g; [...row.children].forEach(e => e.classList.toggle('sel', e.dataset.xg === g)); $('xgTake').textContent = '선물 받고 ' + XM_SETS[g] + ' 입기'; };
   ['boy', 'girl'].forEach(g => { const b = document.createElement('button'); b.type = 'button'; b.className = 'xgC'; b.dataset.xg = g; b.innerHTML = `<i></i><span>${g === 'boy' ? '🎅' : '🎄'} ${XM_SETS[g]}</span>`; b.onclick = () => { sel(g); try { SFX.click(); } catch (e) {} }; row.appendChild(b); setTimeout(() => { try { b.firstChild.style.backgroundImage = `url(${giftThumb(null, xmLook(g), 460)})`; } catch (e) {} }, 60); });
